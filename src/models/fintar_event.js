@@ -55,6 +55,11 @@ const fintarEventSchema = new mongoose.Schema({
         default: null,
     },
 
+    processingAttemptId: {
+        type: String,
+        default: null,
+    },
+    
     lastError: {
         type: String,
         default: null,

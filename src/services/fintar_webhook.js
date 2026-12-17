@@ -1,7 +1,8 @@
-
+const config = require('../config')
 const FintarEvent = require('../models/fintar_event')
 const Purchase = require('../models/purchase')
 const fintar = require('./fintar')
+const crypto = require('crypto')
 const {
     updateQrisDmStatus,
 } = require('./qris_dm_status')
@@ -118,6 +119,8 @@ async function claimEvent(eventId) {
         now.getTime() - PROCESSING_TIMEOUT_MS
     )
 
+    const attemptId = crypto.randomUUID()
+
     const claimed = await FintarEvent.findOneAndUpdate(
         {
             eventId,
@@ -143,6 +146,7 @@ async function claimEvent(eventId) {
             $set: {
                 processingStatus: 'processing',
                 processingStartedAt: now,
+                processingAttemptId: attemptId,
                 lastError: null,
             },
         },
@@ -155,6 +159,7 @@ async function claimEvent(eventId) {
         return {
             claimed: true,
             record: claimed,
+            attemptId,
         }
     }
 
@@ -163,15 +168,11 @@ async function claimEvent(eventId) {
     })
 
     if (current?.processingStatus === 'processed') {
-        return {
-            duplicate: true,
-        }
+        return { duplicate: true }
     }
 
     if (current?.processingStatus === 'processing') {
-        return {
-            inProgress: true,
-        }
+        return { inProgress: true }
     }
 
     throw new Error('Unable to claim Fintar event')
@@ -494,7 +495,7 @@ async function reconcileExpiredQrisPurchase(purchase, client) {
         await updateQrisDmStatus(
             client,
             expiredPurchase || purchase,
-            'expired'
+            localStatus
         )
 
         return {
@@ -627,6 +628,7 @@ async function processFintarWebhook(event, client) {
         throw new Error('Fintar event is already being processed')
     }
 
+    const attemptId = claim.attemptId
     try {
         if (event.livemode !== true) {
             throw new Error('Rejected non-live Fintar event')
@@ -634,8 +636,6 @@ async function processFintarWebhook(event, client) {
 
         const purchase = await findAndValidatePurchase(payment)
 
-        // payment.paid is trusted as the paid signal.
-        // Expired/failed events may also contain a succeeded snapshot.
         const isPaid =
             event.type === 'payment.paid' ||
             payment.status === 'succeeded'
@@ -660,9 +660,6 @@ async function processFintarWebhook(event, client) {
                 )
             }
 
-            // Keep qrisActive locked for both expired and failed events.
-            // A later payment.paid event must still be accepted, so neither
-            // event alone is proof that this payment can never settle.
             const terminalUpdate = {
                 paymentStatus: expectedStatus,
             }
@@ -691,18 +688,28 @@ async function processFintarWebhook(event, client) {
                     'Unable to persist terminal payment state'
                 )
             }
+
+            if (latest.paymentStatus === expectedStatus) {
+                await updateQrisDmStatus(
+                    client,
+                    latest,
+                    expectedStatus
+                )
+            }
         }
 
         const marked = await FintarEvent.updateOne(
             {
                 eventId: event.id,
                 processingStatus: 'processing',
+                processingAttemptId: attemptId,
             },
             {
                 $set: {
                     processingStatus: 'processed',
                     processedAt: new Date(),
                     processingStartedAt: null,
+                    processingAttemptId: null,
                     lastError: null,
                 },
             }
@@ -716,16 +723,19 @@ async function processFintarWebhook(event, client) {
 
         return { processed: true }
 
+
     } catch (error) {
         await FintarEvent.updateOne(
             {
                 eventId: event.id,
                 processingStatus: 'processing',
+                processingAttemptId: attemptId,
             },
             {
                 $set: {
                     processingStatus: 'failed',
                     processingStartedAt: null,
+                    processingAttemptId: null,
                     lastError: String(
                         error.message || error
                     ).slice(0, 1000),

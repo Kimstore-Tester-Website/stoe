@@ -1,21 +1,55 @@
 
 const { formatIDR } = require('./currency')
+const Purchase = require('../models/purchase')
 
-async function updateQrisDmStatus(client, purchase, status) {
-    if (
-        !client ||
-        !purchase?.qrisDmChannelId ||
-        !purchase?.qrisDmMessageId
-    ) {
-        return false
+function resolveQrisDmStatus(purchase) {
+    if (purchase.fulfillmentStatus === 'delivered') {
+        return 'success'
     }
 
+    if (purchase.fulfillmentStatus === 'compensated') {
+        return 'compensated'
+    }
+
+    if (purchase.fulfillmentStatus === 'manual_review') {
+        return 'manual_review'
+    }
+
+    if (purchase.paymentStatus === 'paid') {
+        return 'processing'
+    }
+
+    if (purchase.paymentStatus === 'failed') {
+        return 'failed'
+    }
+
+    if (purchase.paymentStatus === 'expired') {
+        return 'expired'
+    }
+
+    return null
+}
+
+function buildQrisDmContent(purchase, status) {
     const statusMessages = {
         expired: [
             '**QRIS PAYMENT EXPIRED**',
             '',
             'Your payment session has expired.',
             'No payment was confirmed for this order.',
+        ],
+
+        failed: [
+            '**QRIS PAYMENT FAILED**',
+            '',
+            'Your payment could not be completed.',
+        ],
+
+        processing: [
+            '**PAYMENT RECEIVED**',
+            '',
+            'Your payment has been verified.',
+            'Your order is currently being processed.',
         ],
 
         success: [
@@ -42,10 +76,10 @@ async function updateQrisDmStatus(client, purchase, status) {
     const messageLines = statusMessages[status]
 
     if (!messageLines) {
-        return false
+        return null
     }
 
-    const content = [
+    return [
         ...messageLines,
         '',
         `Product: **${purchase.productName}**`,
@@ -53,6 +87,21 @@ async function updateQrisDmStatus(client, purchase, status) {
         `Amount: **${formatIDR(purchase.totalPriceIDR)}**`,
         `Order ID: \`${purchase.transactionId}\``,
     ].join('\n')
+}
+
+async function updateQrisDmStatus(client, purchase, requestedStatus) {
+    if (
+        !client ||
+        !purchase?._id ||
+        !purchase?.qrisDmChannelId ||
+        !purchase?.qrisDmMessageId
+    ) {
+        return false
+    }
+
+    if (!requestedStatus) {
+        return false
+    }
 
     try {
         const channel = await client.channels.fetch(
@@ -67,10 +116,45 @@ async function updateQrisDmStatus(client, purchase, status) {
             purchase.qrisDmMessageId
         )
 
+        let latest = await Purchase.findById(purchase._id)
+
+        if (!latest) {
+            throw new Error('QRIS purchase no longer exists')
+        }
+
+        let status = resolveQrisDmStatus(latest)
+        let content = buildQrisDmContent(latest, status)
+
+        if (!content) {
+            return false
+        }
+
         await message.edit({
             content,
             attachments: [],
         })
+
+        latest = await Purchase.findById(purchase._id)
+
+        if (!latest) {
+            return true
+        }
+
+        const latestStatus = resolveQrisDmStatus(latest)
+
+        if (latestStatus !== status) {
+            content = buildQrisDmContent(
+                latest,
+                latestStatus
+            )
+
+            if (content) {
+                await message.edit({
+                    content,
+                    attachments: [],
+                })
+            }
+        }
 
         return true
     } catch (error) {

@@ -111,9 +111,9 @@ async function routeBuyButton(interaction) {
 
     if (throttle(interaction, action)) return
 
-    clearActiveConfirmation(userId)
-
     if (isCancel) {
+        clearActiveConfirmation(userId)
+
         return interaction.update({
             content: `${config.emoji.error} Purchase canceled. Pick a product again when you are ready.`,
             embeds: [],
@@ -129,21 +129,23 @@ async function routeBuyButton(interaction) {
         components: [],
     })
 
-    const product = await Product.findOne({
-        productId: confirmation.productId,
-        active: true,
-    })
-
-    if (!product) {
-        return interaction.editReply({
-            content: `${config.emoji.error} That product is no longer available. Pick another one from the panel.`,
-            embeds: [],
-            components: [],
+    try {
+        const product = await Product.findOne({
+            productId: confirmation.productId,
+            active: true,
         })
-    }
 
-    if (confirmation.paymentMethod === 'qris') {
-        try {
+        if (!product) {
+            clearActiveConfirmation(userId)
+
+            return interaction.editReply({
+                content: `${config.emoji.error} That product is no longer available. Pick another one from the panel.`,
+                embeds: [],
+                components: [],
+            })
+        }
+
+        if (confirmation.paymentMethod === 'qris') {
             const result = await createQrisPurchase(
                 interaction,
                 product,
@@ -160,7 +162,7 @@ async function routeBuyButton(interaction) {
                 duplicate: 'This purchase session has already been used. Please select the product again.',
                 already_paid: 'This purchase has already been paid.',
                 payment_not_pending: 'This payment request is no longer available. Please contact the store owner.',
-                fintar_create_failed: 'Unable to create your QRIS payment right now. You have not been asked to pay. Please try again later.',
+                fintar_create_failed: 'Unable to create your QRIS payment right now. Please contact the store owner before trying again.',
                 fintar_invalid_response: 'The payment provider returned an invalid QRIS response. Do not make any payment. Please contact the store owner.',
                 purchase_state_changed: 'Your purchase state changed while creating the payment. Please contact the store owner.',
                 qris_expired: 'The QRIS payment has expired. Please select the product again.',
@@ -168,6 +170,8 @@ async function routeBuyButton(interaction) {
             }
 
             if (result?.error) {
+                clearActiveConfirmation(userId)
+
                 return interaction.editReply({
                     content: `${config.emoji.error} ${errors[result.error] || 'QRIS purchase failed. Please contact the store owner.'}`,
                     embeds: [],
@@ -176,15 +180,17 @@ async function routeBuyButton(interaction) {
                 })
             }
 
-            if (!result.ok || !result.purchase) {
+            if (!result?.ok || !result.purchase) {
                 throw new Error('QRIS service returned an incomplete result')
             }
 
-            if (result.dmSent) {
+            clearActiveConfirmation(userId)
+
+            if (result.dmSent && !result.dmTrackingFailed) {
                 return interaction.editReply({
                     content: [
                         `${config.emoji.success} **QRIS payment created successfully.**`,
-                        ``,
+                        '',
                         `${config.emoji.arrow} Your QR code and payment instructions have been sent to your Discord DM.`,
                         `${config.emoji.arrow} Please check your DM and complete the payment before it expires.`,
                         `${config.emoji.arrow} Your order will be processed automatically after payment is verified.`,
@@ -195,48 +201,77 @@ async function routeBuyButton(interaction) {
                 })
             }
 
-            if (!Buffer.isBuffer(result.qrBuffer)) {
-                throw new Error('QRIS image is unavailable after DM delivery failed')
+            if (result.dmTrackingFailed) {
+                return interaction.editReply({
+                    content: [
+                        `${config.emoji.warning} **QRIS payment created, but DM delivery could not be safely confirmed.**`,
+                        '',
+                        'Do not create another payment request or make another payment.',
+                        `Order ID: \`${transactionId}\``,
+                        'Please contact the store owner to verify the payment instructions.',
+                    ].join('\n'),
+                    embeds: [],
+                    components: [],
+                    files: [],
+                })
+            }
+
+            if (!result.dmSent && Buffer.isBuffer(result.qrBuffer)) {
+                return interaction.editReply({
+                    content: [
+                        `${config.emoji.warning} **Your Discord DM is unavailable.**`,
+                        '',
+                        'Your QRIS payment has already been created. You can scan the QR image attached to this message.',
+                        'Do not create another payment request for this order.',
+                        'Payment will be verified automatically.',
+                    ].join('\n'),
+                    embeds: [],
+                    components: [],
+                    files: [{
+                        attachment: result.qrBuffer,
+                        name: `kimstore-qris-${transactionId}.png`,
+                    }],
+                })
             }
 
             return interaction.editReply({
                 content: [
-                    `${config.emoji.warning} **Your Discord DM is unavailable.**`,
+                    `${config.emoji.warning} **QRIS payment created, but delivery could not be confirmed.**`,
                     '',
-                    'Your QRIS payment has already been created. You can scan the QR image attached to this message.',
-                    'Do not create another payment request for this order.',
-                    'Payment will be verified automatically.',
+                    'Do not create another payment request.',
+                    `Order ID: \`${transactionId}\``,
+                    'Please contact the store owner.',
                 ].join('\n'),
-                embeds: [],
-                components: [],
-                files: [{
-                    attachment: result.qrBuffer,
-                    name: `kimstore-qris-${transactionId}.png`,
-                }],
-            })
-
-        } catch (error) {
-            console.error(
-                '[QRIS PURCHASE HANDLER]',
-                transactionId,
-                error
-            )
-
-            return interaction.editReply({
-                content: `${config.emoji.error} An unexpected error occurred while preparing your QRIS payment. Do not retry payment or create another order yet. Please contact the store owner with Order ID: \`${transactionId}\`.`,
                 embeds: [],
                 components: [],
                 files: [],
             })
         }
-    }
 
-    return executePurchase(
-        interaction,
-        product.productId,
-        confirmation.quantity,
-        transactionId
-    )
+        // Existing Lock purchase flow remains unchanged.
+        clearActiveConfirmation(userId)
+
+        return executePurchase(
+            interaction,
+            product.productId,
+            confirmation.quantity,
+            transactionId
+        )
+
+    } catch (error) {
+        console.error(
+            '[PURCHASE HANDLER]',
+            transactionId,
+            error
+        )
+
+        return interaction.editReply({
+            content: `${config.emoji.error} An unexpected error occurred while processing your purchase. Do not retry payment or create another order yet. Please contact the store owner with Order ID: \`${transactionId}\`.`,
+            embeds: [],
+            components: [],
+            files: [],
+        })
+    }
 }
 
 module.exports = {

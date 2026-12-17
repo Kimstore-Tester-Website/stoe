@@ -1,4 +1,4 @@
-
+const crypto = require('crypto')
 const { AttachmentBuilder } = require('discord.js')
 const User = require('../models/user')
 const Purchase = require('../models/purchase')
@@ -76,7 +76,7 @@ async function createQrisPurchase(
     )) {
         return { error: 'duplicate' }
     }
-    
+
     let purchase = existing
 
     if (!purchase) {
@@ -87,51 +87,41 @@ async function createQrisPurchase(
 
         if (activePurchase) {
             if (!activePurchase.fintarTransactionId) {
-                if (
-                    activePurchase.paymentStatus !== 'pending' ||
-                    !activePurchase.fintarIdempotencyKey ||
-                    !activePurchase.fintarRequestBody
-                ) {
-                    return { error: 'active_payment_exists' }
-                }
-
-                purchase = activePurchase
-
-            } else {
-                const expiresAt = activePurchase.fintarExpiresAt
-
-                if (
-                    expiresAt &&
-                    new Date(expiresAt).getTime() <= Date.now()
-                ) {
-                    try {
-                        await reconcileExpiredQrisPurchase(
-                            activePurchase,
-                            interaction.client
-                        )
-                    } catch (error) {
-                        console.error(
-                            '[FINTAR] Active QRIS reconciliation failed:',
-                            activePurchase.transactionId,
-                            error.message
-                        )
-
-                        return { error: 'active_payment_exists' }
-                    }
-
-                    const latestActivePurchase = await Purchase.findOne({
-                        discordId: interaction.user.id,
-                        qrisActive: true,
-                    })
-
-                    if (latestActivePurchase) {
-                        return { error: 'active_payment_exists' }
-                    }
-                } else {
-                    return { error: 'active_payment_exists' }
-                }
+                return { error: 'active_payment_exists' }
             }
 
+            const expiresAt = activePurchase.fintarExpiresAt
+
+            if (
+                expiresAt &&
+                new Date(expiresAt).getTime() <= Date.now()
+            ) {
+                try {
+                    await reconcileExpiredQrisPurchase(
+                        activePurchase,
+                        interaction.client
+                    )
+                } catch (error) {
+                    console.error(
+                        '[FINTAR] Active QRIS reconciliation failed:',
+                        activePurchase.transactionId,
+                        error.message
+                    )
+
+                    return { error: 'active_payment_exists' }
+                }
+
+                const latestActivePurchase = await Purchase.findOne({
+                    discordId: interaction.user.id,
+                    qrisActive: true,
+                })
+
+                if (latestActivePurchase) {
+                    return { error: 'active_payment_exists' }
+                }
+            } else {
+                return { error: 'active_payment_exists' }
+            }
         }
     }
 
@@ -369,74 +359,141 @@ async function createQrisPurchase(
 
     const dmContent = dmLines.join('\n')
 
-    try {
-        const dmMessage = await interaction.user.send({
-            content: dmContent,
-            files: [attachment],
-        })
+    const syncExistingDm = async latestPurchase => {
+        let status = null
 
-        await Purchase.updateOne(
-            {
-                _id: purchase._id,
+        if (latestPurchase.fulfillmentStatus === 'delivered') {
+            status = 'success'
+        } else if (latestPurchase.fulfillmentStatus === 'manual_review') {
+            status = 'manual_review'
+        } else if (latestPurchase.fulfillmentStatus === 'compensated') {
+            status = 'compensated'
+        } else if (
+            ['expired', 'failed'].includes(latestPurchase.paymentStatus)
+        ) {
+            status = latestPurchase.paymentStatus
+        } else if (latestPurchase.paymentStatus === 'paid') {
+            status = 'processing'
+        }
+
+        if (status) {
+            await updateQrisDmStatus(
+                interaction.client,
+                latestPurchase,
+                status
+            )
+        }
+    }
+
+    const latestBeforeDm = await Purchase.findById(purchase._id)
+
+    if (!latestBeforeDm) {
+        return { error: 'purchase_state_changed' }
+    }
+
+    if (latestBeforeDm.qrisDmMessageId) {
+        await syncExistingDm(latestBeforeDm)
+
+        return {
+            ok: true,
+            dmSent: true,
+            purchase: latestBeforeDm,
+        }
+    }
+
+    if (
+        latestBeforeDm.qrisDmClaimedAt ||
+        latestBeforeDm.qrisDmAttemptId
+    ) {
+        return {
+            ok: true,
+            dmSent: false,
+            dmTrackingFailed: true,
+            purchase: latestBeforeDm,
+            qrBuffer,
+        }
+    }
+
+    const attemptId = crypto.randomUUID()
+
+    const claimedPurchase = await Purchase.findOneAndUpdate(
+        {
+            _id: purchase._id,
+            paymentMethod: 'qris',
+            paymentStatus: 'pending',
+            qrisDmMessageId: null,
+            qrisDmClaimedAt: null,
+            qrisDmAttemptId: null,
+        },
+        {
+            $set: {
+                qrisDmClaimedAt: new Date(),
+                qrisDmAttemptId: attemptId,
+                qrisDmLastError: null,
             },
-            {
-                $set: {
-                    qrisDmChannelId: dmMessage.channelId,
-                    qrisDmMessageId: dmMessage.id,
-                },
+        },
+        { new: true }
+    )
+
+    if (!claimedPurchase) {
+        const latest = await Purchase.findById(purchase._id)
+
+        if (!latest) {
+            return { error: 'purchase_state_changed' }
+        }
+
+        if (latest.qrisDmMessageId) {
+            await syncExistingDm(latest)
+
+            return {
+                ok: true,
+                dmSent: true,
+                purchase: latest,
             }
-        )
+        }
 
-        // Check again in case payment or fulfillment completed
-        // before the DM message IDs were saved.
-        const latestPurchase = await Purchase.findById(
-            purchase._id
-        )
-
-        if (latestPurchase) {
-            if (
-                latestPurchase.fulfillmentStatus === 'delivered'
-            ) {
-                await updateQrisDmStatus(
-                    interaction.client,
-                    latestPurchase,
-                    'success'
-                )
-            } else if (
-                latestPurchase.fulfillmentStatus === 'manual_review'
-            ) {
-                await updateQrisDmStatus(
-                    interaction.client,
-                    latestPurchase,
-                    'manual_review'
-                )
-            } else if (
-                latestPurchase.fulfillmentStatus === 'compensated'
-            ) {
-                await updateQrisDmStatus(
-                    interaction.client,
-                    latestPurchase,
-                    'compensated'
-                )
-            } else if (
-                ['expired', 'failed'].includes(
-                    latestPurchase.paymentStatus
-                )
-            ) {
-                await updateQrisDmStatus(
-                    interaction.client,
-                    latestPurchase,
-                    'expired'
-                )
+        if (latest.paymentStatus !== 'pending') {
+            return {
+                error: latest.paymentStatus === 'paid'
+                    ? 'already_paid'
+                    : 'payment_not_pending',
             }
         }
 
         return {
             ok: true,
-            dmSent: true,
-            purchase: latestPurchase || purchase,
+            dmSent: false,
+            dmTrackingFailed: true,
+            purchase: latest,
         }
+    }
+
+    let dmMessage
+
+    try {
+        dmMessage = await interaction.user.send({
+            content: dmContent,
+            files: [attachment],
+        })
     } catch (error) {
+        await Purchase.updateOne(
+            {
+                _id: purchase._id,
+                qrisDmAttemptId: attemptId,
+            },
+            {
+                $set: {
+                    qrisDmLastError: String(error.message).slice(0, 800),
+                },
+            }
+        ).catch(saveError => {
+            console.error(
+                '[FINTAR] Failed to record QRIS DM error:',
+                purchase.transactionId,
+                saveError
+            )
+        })
+
         console.warn(
             '[FINTAR] Buyer DM failed:',
             interaction.user.id,
@@ -446,9 +503,69 @@ async function createQrisPurchase(
         return {
             ok: true,
             dmSent: false,
-            purchase,
+            purchase: claimedPurchase,
             qrBuffer,
         }
+    }
+
+    try {
+        const saved = await Purchase.updateOne(
+            {
+                _id: purchase._id,
+                qrisDmAttemptId: attemptId,
+                qrisDmMessageId: null,
+            },
+            {
+                $set: {
+                    qrisDmChannelId: dmMessage.channelId,
+                    qrisDmMessageId: dmMessage.id,
+                    qrisDmAttemptId: null,
+                    qrisDmLastError: null,
+                },
+            }
+        )
+
+        if (saved.matchedCount !== 1) {
+            throw new Error(
+                'QRIS DM claim was lost before message tracking was saved'
+            )
+        }
+    } catch (error) {
+        console.error(
+            '[FINTAR] QRIS DM was sent but message IDs could not be saved:',
+            purchase.transactionId,
+            dmMessage.id,
+            error
+        )
+
+        return {
+            ok: true,
+            dmSent: true,
+            dmTrackingFailed: true,
+            purchase: claimedPurchase,
+        }
+    }
+
+    let latestPurchase = purchase
+
+    try {
+        latestPurchase = await Purchase.findById(purchase._id) || purchase
+
+        if (latestPurchase.qrisDmMessageId === dmMessage.id) {
+            await syncExistingDm(latestPurchase)
+        }
+    } catch (error) {
+        console.error(
+            '[FINTAR] Failed to synchronize QRIS DM status:',
+            purchase.transactionId,
+            error
+        )
+    }
+
+    return {
+        ok: true,
+        dmSent: true,
+        purchase: latestPurchase,
     }
 }
 

@@ -170,18 +170,17 @@ async function deliverQrisPurchase(client, purchaseId) {
                 purchase._id
             )
 
-            return {
-                delivered: true,
-                type: 'script',
-                purchaseId: purchase._id,
-            }
-            
             await updateQrisDmStatus(
                 client,
                 latestPurchase || purchase,
                 'success'
             )
 
+            return {
+                delivered: true,
+                type: 'script',
+                purchaseId: purchase._id,
+            }
         } catch (error) {
             await markManualReview(
                 { ...purchase.toObject(), client },

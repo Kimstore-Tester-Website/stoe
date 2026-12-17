@@ -54,6 +54,14 @@ const balanceTransactionSchema = new mongoose.Schema({
     collection: 'balance_transactions',
 })
 
+balanceTransactionSchema.index(
+    { transactionId: 1 },
+    {
+        unique: true,
+        name: 'unique_balance_transaction_id',
+    }
+)
+
 module.exports = mongoose.model(
     'BalanceTransaction',
     balanceTransactionSchema
