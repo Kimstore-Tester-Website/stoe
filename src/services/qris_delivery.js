@@ -1,6 +1,7 @@
 
 const { AttachmentBuilder } = require('discord.js')
 
+const config = require('../config')
 const Purchase = require('../models/purchase')
 const { sendBackupDM } = require('./logs')
 const {
@@ -232,12 +233,12 @@ async function deliverQrisPurchase(client, purchaseId) {
 
         const message = await buyer.send({
             content: [
-                '**Purchase Successful!**',
-                `Product: **${purchase.productName}**`,
-                `Quantity: **${purchase.quantity}x**`,
-                `Total Paid: **Rp${purchase.totalPriceIDR.toLocaleString('id-ID')}**`,
+                `${config.emoji.success} **Purchase Successful!**`,
+                `${config.emoji.arrow} Product: **${purchase.productName}**`,
+                `${config.emoji.arrow} Quantity: **${purchase.quantity}x**`,
+                `${config.emoji.arrow} Total Paid: **Rp${purchase.totalPriceIDR.toLocaleString('id-ID')}**`,
                 '',
-                'Your purchased items are attached below.',
+                `${config.emoji.blue_crown} Your purchased items are attached below.`,
             ].join('\n'),
             files: [attachment],
         })
@@ -272,12 +273,12 @@ async function deliverQrisPurchase(client, purchaseId) {
             await sendBackupDM(
                 client,
                 [
-                    '**QRIS PURCHASE BACKUP**',
-                    `Buyer: <@${purchase.discordId}>`,
-                    `Transaction: ${purchase.transactionId}`,
-                    `Product: ${purchase.productName}`,
-                    `Quantity: ${purchase.quantity}`,
-                    `Total: Rp${purchase.totalPriceIDR.toLocaleString('id-ID')}`,
+                    `${config.emoji.success} **QRIS PURCHASE BACKUP**`,
+                    `${config.emoji.success} Buyer: <@${purchase.discordId}>`,
+                    `${config.emoji.success} Transaction: ${purchase.transactionId}`,
+                    `${config.emoji.success} Product: ${purchase.productName}`,
+                    `${config.emoji.success} Quantity: ${purchase.quantity}`,
+                    `${config.emoji.success} Total: Rp${purchase.totalPriceIDR.toLocaleString('id-ID')}`,
                 ].join('\n'),
                 [backupAttachment]
             )

@@ -1,6 +1,7 @@
 
 const { formatIDR } = require('./currency')
 const Purchase = require('../models/purchase')
+const config = require('../config')
 
 function resolveQrisDmStatus(purchase) {
     if (purchase.fulfillmentStatus === 'delivered') {
@@ -33,43 +34,43 @@ function resolveQrisDmStatus(purchase) {
 function buildQrisDmContent(purchase, status) {
     const statusMessages = {
         expired: [
-            '**QRIS PAYMENT EXPIRED**',
+            `${config.emoji.error} **QRIS PAYMENT EXPIRED**`,
             '',
-            'Your payment session has expired.',
-            'No payment was confirmed for this order.',
+            `${config.emoji.arrow} Your payment session has expired.`,
+            `${config.emoji.arrow} No payment was confirmed for this order.`,
         ],
 
         failed: [
-            '**QRIS PAYMENT FAILED**',
+            `${config.emoji.error} **QRIS PAYMENT FAILED**`,
             '',
-            'Your payment could not be completed.',
+            `${config.emoji.arrow} Your payment could not be completed.`,
         ],
 
         processing: [
-            '**PAYMENT RECEIVED**',
+            `${config.emoji.success} **PAYMENT RECEIVED**`,
             '',
-            'Your payment has been verified.',
-            'Your order is currently being processed.',
+            `${config.emoji.arrow} Your payment has been verified.`,
+            `${config.emoji.arrow} Your order is currently being processed.`,
         ],
 
         success: [
-            '**PURCHASE SUCCESSFUL!**',
+            `${config.emoji.success} **Purchase Successful**`,
             '',
-            'Your payment has been verified and your order has been delivered.',
+            `${config.emoji.arrow} Your payment has been verified and your order has been delivered.`,
         ],
 
         manual_review: [
-            '**PAYMENT RECEIVED**',
+            `${config.emoji.success} **PAYMENT RECEIVED**`,
             '',
-            'Your payment has been verified, but your order requires manual review.',
-            'Please wait for further assistance.',
+            `${config.emoji.arrow} Your payment has been verified, but your order requires manual review.`,
+            `${config.emoji.arrow} Please wait for further assistance.`,
         ],
 
         compensated: [
-            '**PURCHASE UPDATE**',
+            `${config.emoji.success} **PURCHASE UPDATE**`,
             '',
-            'Your payment was received, but the product was out of stock.',
-            `**${purchase.compensationWL || 0} WL** has been credited to your balance.`,
+            `${config.emoji.arrow} Your payment was received, but the product was out of stock.`,
+            `${config.emoji.arrow} **${purchase.compensationWL || 0} WL** has been credited to your balance.`,
         ],
     }
 
@@ -82,10 +83,10 @@ function buildQrisDmContent(purchase, status) {
     return [
         ...messageLines,
         '',
-        `Product: **${purchase.productName}**`,
-        `Quantity: **${purchase.quantity}**`,
-        `Amount: **${formatIDR(purchase.totalPriceIDR)}**`,
-        `Order ID: \`${purchase.transactionId}\``,
+        `${config.emoji.arrow} Product: **${purchase.productName}**`,
+        `${config.emoji.arrow} Quantity: **${purchase.quantity}**`,
+        `${config.emoji.arrow} Amount: **${formatIDR(purchase.totalPriceIDR)}**`,
+        `${config.emoji.arrow} Order ID: \`${purchase.transactionId}\``,
     ].join('\n')
 }
 
