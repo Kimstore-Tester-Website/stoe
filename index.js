@@ -27,6 +27,26 @@ const app = createServer(client)
 const PORT = config.depositPort || 3000
 
 let server
+let qrisReconciliationRunning = false
+
+async function runQrisReconciliation(source) {
+    if (qrisReconciliationRunning) {
+        return
+    }
+
+    qrisReconciliationRunning = true
+
+    try {
+        await reconcileExpiredQrisPurchases(client)
+    } catch (error) {
+        console.error(
+            `[QRIS RECOVERY] ${source} reconciliation failed:`,
+            error
+        )
+    } finally {
+        qrisReconciliationRunning = false
+    }
+}
 
 async function start() {
     await mongoose.connect(config.mongoUri)
@@ -131,14 +151,17 @@ async function start() {
 
 
     client.once('ready', async () => {
-        try {
-            await reconcileExpiredQrisPurchases(client)
-        } catch (error) {
-            console.error(
-                '[QRIS RECOVERY] Startup reconciliation failed:',
-                error
-            )
-        }
+        await runQrisReconciliation('Startup')
+
+        const qrisReconciliationInterval = setInterval(() => {
+            void runQrisReconciliation('Periodic')
+        }, 5000)
+
+        qrisReconciliationInterval.unref()
+
+        console.log(
+            '[QRIS RECOVERY] Periodic expiry check enabled (every 5 seconds)'
+        )
 
         const recoveryCursor = Purchase.find({
             paymentMethod: 'qris',
