@@ -1,0 +1,248 @@
+const {
+    ModalBuilder,
+    TextInputBuilder,
+    TextInputStyle,
+    ActionRowBuilder,
+    ButtonBuilder,
+    ButtonStyle,
+    EmbedBuilder,
+    MessageFlags,
+} = require('discord.js')
+
+const config = require('../config')
+const settings = require('../services/settings')
+const Product = require('../models/product')
+const { consumeCooldown } = require('../services/cooldown')
+const { isOwner } = require('../services/access')
+const { formatCurrency, formatIDR, idrToWL } = require('../services/currency')
+const { executePurchase } = require('./modals')
+const {
+    openPaymentMethodSelect,
+    getActiveConfirmation,
+    clearActiveConfirmation,
+} = require('../services/purchase_flow')
+const { createQrisPurchase } = require('../services/qris_purchase')
+
+function throttle(interaction, action = interaction.customId) {
+    if (isOwner(interaction.member)) return false
+
+    const remaining = consumeCooldown(
+        interaction.user.id,
+        action
+    )
+
+    if (remaining > 0) {
+        interaction.deferUpdate().catch(() => {})
+        return true
+    }
+
+    return false
+}
+
+function openSetGrowIdModal(interaction, user) {
+    const modal = new ModalBuilder()
+        .setCustomId('modal_setgrowid')
+        .setTitle('Set GrowID')
+
+    const growIdInput = new TextInputBuilder()
+        .setCustomId('growid_input')
+        .setLabel('Your Growtopia GrowID')
+        .setStyle(TextInputStyle.Short)
+        .setPlaceholder('Example: Casper')
+        .setMinLength(3)
+        .setMaxLength(18)
+        .setRequired(false)
+
+    if (user.growId) {
+        growIdInput.setValue(user.growId)
+    }
+
+    modal.addComponents(
+        new ActionRowBuilder().addComponents(growIdInput)
+    )
+
+    return interaction.showModal(modal)
+}
+
+async function openBuyConfirm(interaction, product) {
+    return openPaymentMethodSelect(
+        interaction,
+        product,
+        1,
+        interaction.id
+    )
+}
+
+async function routeBuyButton(interaction) {
+    const isConfirm = interaction.customId.startsWith('buy_confirm_')
+    const isCancel = interaction.customId.startsWith('buy_cancel_')
+
+    if (!isConfirm && !isCancel) return
+
+    const match = interaction.customId.match(
+        /^buy_(?:confirm|cancel)_(\d+)$/
+    )
+
+    if (!match) {
+        return interaction.update({
+            content: `${config.emoji.error} Invalid purchase confirmation.`,
+            embeds: [],
+            components: [],
+        })
+    }
+
+    const transactionId = match[1]
+    const userId = interaction.user.id
+    const confirmation = getActiveConfirmation(userId)
+
+    if (
+        !confirmation ||
+        confirmation.transactionId !== transactionId ||
+        confirmation.messageId !== interaction.message.id
+    ) {
+        return interaction.update({
+            content: `${config.emoji.warning} This confirmation has expired. Please select the product again.`,
+            embeds: [],
+            components: [],
+        })
+    }
+
+    const action = isConfirm ? 'buy_confirm' : 'buy_cancel'
+
+    if (throttle(interaction, action)) return
+
+    clearActiveConfirmation(userId)
+
+    if (isCancel) {
+        return interaction.update({
+            content: `${config.emoji.error} Purchase canceled. Pick a product again when you are ready.`,
+            embeds: [],
+            components: [],
+        })
+    }
+
+    await interaction.deferUpdate()
+
+    await interaction.editReply({
+        content: `${config.emoji.loading} Processing your purchase...`,
+        embeds: [],
+        components: [],
+    })
+
+    const product = await Product.findOne({
+        productId: confirmation.productId,
+        active: true,
+    })
+
+    if (!product) {
+        return interaction.editReply({
+            content: `${config.emoji.error} That product is no longer available. Pick another one from the panel.`,
+            embeds: [],
+            components: [],
+        })
+    }
+
+    if (confirmation.paymentMethod === 'qris') {
+        try {
+            const result = await createQrisPurchase(
+                interaction,
+                product,
+                confirmation.quantity,
+                transactionId
+            )
+
+            const errors = {
+                invalid_transaction: 'Invalid purchase session. Please select the product again.',
+                invalid_quantity: 'Invalid purchase quantity.',
+                invalid_price: 'This product has an invalid price. Please contact the store owner.',
+                no_growid: 'Set your GrowID first, then try purchasing again.',
+                active_payment_exists: 'You already have an active QRIS payment. Please complete that payment before creating another one.',
+                duplicate: 'This purchase session has already been used. Please select the product again.',
+                already_paid: 'This purchase has already been paid.',
+                payment_not_pending: 'This payment request is no longer available. Please contact the store owner.',
+                fintar_create_failed: 'Unable to create your QRIS payment right now. You have not been asked to pay. Please try again later.',
+                fintar_invalid_response: 'The payment provider returned an invalid QRIS response. Do not make any payment. Please contact the store owner.',
+                purchase_state_changed: 'Your purchase state changed while creating the payment. Please contact the store owner.',
+                qris_expired: 'The QRIS payment has expired. Please select the product again.',
+                qris_not_configured: 'QRIS Live is not configured correctly. Please contact the store owner. No payment was created.',
+            }
+
+            if (result?.error) {
+                return interaction.editReply({
+                    content: `${config.emoji.error} ${errors[result.error] || 'QRIS purchase failed. Please contact the store owner.'}`,
+                    embeds: [],
+                    components: [],
+                    files: [],
+                })
+            }
+
+            if (!result.ok || !result.purchase) {
+                throw new Error('QRIS service returned an incomplete result')
+            }
+
+            if (result.dmSent) {
+                return interaction.editReply({
+                    content: [
+                        `${config.emoji.success} **QRIS payment created successfully.**`,
+                        '',
+                        'Your QR code and payment instructions have been sent to your Discord DM.',
+                        'Please check your DM and complete the payment before it expires.',
+                        'Your order will be processed automatically after payment is verified.',
+                    ].join('\n'),
+                    embeds: [],
+                    components: [],
+                    files: [],
+                })
+            }
+
+            if (!Buffer.isBuffer(result.qrBuffer)) {
+                throw new Error('QRIS image is unavailable after DM delivery failed')
+            }
+
+            return interaction.editReply({
+                content: [
+                    `${config.emoji.warning} **Your Discord DM is unavailable.**`,
+                    '',
+                    'Your QRIS payment has already been created. You can scan the QR image attached to this message.',
+                    'Do not create another payment request for this order.',
+                    'Payment will be verified automatically.',
+                ].join('\n'),
+                embeds: [],
+                components: [],
+                files: [{
+                    attachment: result.qrBuffer,
+                    name: `kimstore-qris-${transactionId}.png`,
+                }],
+            })
+
+        } catch (error) {
+            console.error(
+                '[QRIS PURCHASE HANDLER]',
+                transactionId,
+                error
+            )
+
+            return interaction.editReply({
+                content: `${config.emoji.error} An unexpected error occurred while preparing your QRIS payment. Do not retry payment or create another order yet. Please contact the store owner with Order ID: \`${transactionId}\`.`,
+                embeds: [],
+                components: [],
+                files: [],
+            })
+        }
+    }
+
+    return executePurchase(
+        interaction,
+        product.productId,
+        confirmation.quantity,
+        transactionId
+    )
+}
+
+
+module.exports = {
+    throttle,
+    openSetGrowIdModal,
+    openBuyConfirm,
+    routeBuyButton
+}

@@ -1,0 +1,546 @@
+
+const FintarEvent = require('../models/fintar_event')
+const Purchase = require('../models/purchase')
+
+const {
+    allocateQrisPurchase,
+} = require('./qris_fulfillment')
+
+const {
+    deliverQrisPurchase,
+} = require('./qris_delivery')
+
+const {
+    sendBackupDM,
+} = require('./logs')
+
+const SUPPORTED_EVENTS = new Set([
+    'payment.paid',
+    'payment.expired',
+    'payment.failed',
+])
+
+const PROCESSING_TIMEOUT_MS = 5 * 60 * 1000
+
+function validatePaymentData(data) {
+    if (!data || typeof data !== 'object') {
+        throw new Error('Missing Fintar event data')
+    }
+
+    const paymentRequestId = data.payment_request_id
+    const externalId = data.external_id
+    const amount = Number(data.amount)
+    const currency = String(data.currency || '').toUpperCase()
+    const status = data.status == null
+        ? null
+        : String(data.status).toLowerCase()
+
+    if (
+        typeof paymentRequestId !== 'string' ||
+        !paymentRequestId ||
+        typeof externalId !== 'string' ||
+        !externalId ||
+        !Number.isSafeInteger(amount) ||
+        amount <= 0 ||
+        currency !== 'IDR' ||
+        (
+            status !== null &&
+            ![
+                'pending',
+                'succeeded',
+                'expired',
+                'canceled',
+                'failed',
+            ].includes(status)
+        )
+    ) {
+        throw new Error('Invalid Fintar payment data')
+    }
+
+    return {
+        paymentRequestId,
+        externalId,
+        amount,
+        currency,
+        status,
+    }
+}
+
+async function createOrLoadEvent(event, payment) {
+    try {
+        return await FintarEvent.create({
+            eventId: event.id,
+            eventType: event.type,
+            paymentRequestId: payment.paymentRequestId,
+            externalId: payment.externalId,
+            amount: payment.amount,
+            currency: payment.currency,
+            livemode: event.livemode === true,
+            processingStatus: 'pending',
+        })
+    } catch (error) {
+        if (error.code !== 11000) {
+            throw error
+        }
+
+        const existing = await FintarEvent.findOne({
+            eventId: event.id,
+        })
+
+        if (!existing) {
+            throw error
+        }
+
+        if (
+            existing.eventType !== event.type ||
+            existing.paymentRequestId !== payment.paymentRequestId ||
+            existing.externalId !== payment.externalId ||
+            existing.amount !== payment.amount ||
+            existing.currency !== payment.currency ||
+            existing.livemode !== (event.livemode === true)
+        ) {
+            throw new Error(
+                'Fintar event ID was reused with different payment data'
+            )
+        }
+
+        return existing
+    }
+}
+
+async function claimEvent(eventId) {
+    const now = new Date()
+    const staleBefore = new Date(
+        now.getTime() - PROCESSING_TIMEOUT_MS
+    )
+
+    const claimed = await FintarEvent.findOneAndUpdate(
+        {
+            eventId,
+            $or: [
+                {
+                    processingStatus: {
+                        $in: ['pending', 'failed'],
+                    },
+                },
+                {
+                    processingStatus: 'processing',
+                    processingStartedAt: {
+                        $lte: staleBefore,
+                    },
+                },
+                {
+                    processingStatus: 'processing',
+                    processingStartedAt: null,
+                },
+            ],
+        },
+        {
+            $set: {
+                processingStatus: 'processing',
+                processingStartedAt: now,
+                lastError: null,
+            },
+        },
+        {
+            new: true,
+        }
+    )
+
+    if (claimed) {
+        return {
+            claimed: true,
+            record: claimed,
+        }
+    }
+
+    const current = await FintarEvent.findOne({
+        eventId,
+    })
+
+    if (current?.processingStatus === 'processed') {
+        return {
+            duplicate: true,
+        }
+    }
+
+    if (current?.processingStatus === 'processing') {
+        return {
+            inProgress: true,
+        }
+    }
+
+    throw new Error('Unable to claim Fintar event')
+}
+
+async function findAndValidatePurchase(payment) {
+    const purchase = await Purchase.findOne({
+        paymentMethod: 'qris',
+        $or: [
+            {
+                fintarTransactionId: payment.paymentRequestId,
+            },
+            {
+                fintarExternalId: payment.externalId,
+            },
+        ],
+    })
+
+    if (!purchase) {
+        throw new Error('QRIS purchase not found')
+    }
+
+    if (
+        purchase.fintarExternalId !== payment.externalId
+    ) {
+        throw new Error('Fintar external ID mismatch')
+    }
+
+    if (
+        purchase.fintarTransactionId &&
+        purchase.fintarTransactionId !== payment.paymentRequestId
+    ) {
+        throw new Error('Fintar transaction ID mismatch')
+    }
+
+    if (purchase.totalPriceIDR !== payment.amount) {
+        throw new Error('Fintar payment amount mismatch')
+    }
+
+    if (!purchase.fintarTransactionId) {
+        const linked = await Purchase.findOneAndUpdate(
+            {
+                _id: purchase._id,
+                fintarTransactionId: null,
+                fintarExternalId: payment.externalId,
+            },
+            {
+                $set: {
+                    fintarTransactionId: payment.paymentRequestId,
+                },
+            },
+            {
+                new: true,
+            }
+        )
+
+        if (!linked) {
+            throw new Error(
+                'Unable to link Fintar transaction to purchase'
+            )
+        }
+
+        return linked
+    }
+
+    return purchase
+}
+
+async function processPaidPurchase(purchase, client) {
+    await Purchase.updateOne(
+        {
+            _id: purchase._id,
+            paymentMethod: 'qris',
+            paymentStatus: {
+                $in: ['pending', 'expired', 'failed'],
+            },
+        },
+        {
+            $set: {
+                paymentStatus: 'paid',
+                paymentPaidAt: new Date(),
+                qrisActive: false,
+            },
+        }
+    )
+
+    const current = await Purchase.findById(purchase._id)
+
+    if (!current || current.paymentStatus !== 'paid') {
+        throw new Error(
+            'Purchase could not be confirmed as paid'
+        )
+    }
+
+    const fulfillment = await allocateQrisPurchase(
+        current._id
+    )
+
+    if (fulfillment?.error) {
+        throw new Error(
+            `QRIS fulfillment failed: ${fulfillment.error}`
+        )
+    }
+
+    // Genuine stock-out: WL compensation is already committed
+    // atomically by allocateQrisPurchase().
+    if (
+        fulfillment?.compensated ||
+        fulfillment?.status === 'compensated'
+    ) {
+        const latest = await Purchase.findById(current._id)
+
+        if (!latest || latest.fulfillmentStatus !== 'compensated') {
+            throw new Error(
+                'WL compensation was not durably confirmed'
+            )
+        }
+
+        const notice = [
+            '**QRIS Purchase Update**',
+            '',
+            `Product: **${latest.productName}**`,
+            `Order ID: \`${latest.transactionId}\``,
+            `Your payment was received, but the product stock ran out.`,
+            `**${latest.compensationWL} WL** has been credited to your balance.`,
+        ].join('\n')
+
+        try {
+            if (client) {
+                const buyer = await client.users.fetch(
+                    latest.discordId
+                )
+
+                await buyer.send(notice)
+            }
+        } catch (error) {
+            console.warn(
+                '[QRIS COMPENSATION] Buyer notification failed:',
+                error.message
+            )
+        }
+
+        await sendBackupDM(
+            client,
+            [
+                '**QRIS STOCK-OUT COMPENSATION**',
+                `Transaction: ${latest.transactionId}`,
+                `Buyer: ${latest.discordId}`,
+                `Product: ${latest.productName}`,
+                `WL credited: ${latest.compensationWL}`,
+            ].join('\n')
+        )
+
+        return {
+            paid: true,
+            fulfillmentStatus: 'compensated',
+        }
+    }
+
+    // Newly allocated purchase, or a previous attempt that
+    // already allocated stock but has not claimed delivery.
+    if (
+        fulfillment?.allocated ||
+        (
+            fulfillment?.alreadyProcessed &&
+            fulfillment.status === 'delivering'
+        )
+    ) {
+        if (!client) {
+            throw new Error(
+                'Discord client is unavailable for QRIS delivery'
+            )
+        }
+
+        const delivery = await deliverQrisPurchase(
+            client,
+            current._id
+        )
+
+        if (delivery?.manualReview) {
+            return {
+                paid: true,
+                fulfillmentStatus: 'manual_review',
+            }
+        }
+
+        if (delivery?.delivered) {
+            return {
+                paid: true,
+                fulfillmentStatus: 'delivered',
+            }
+        }
+
+        // Another worker may already own the delivery claim.
+        if (delivery?.skipped) {
+            return {
+                paid: true,
+                fulfillmentStatus: 'delivery_in_progress',
+            }
+        }
+
+        throw new Error(
+            'QRIS delivery did not reach a confirmed state'
+        )
+    }
+
+    // Already completed or deliberately held for manual review.
+    if (
+        fulfillment?.alreadyProcessed &&
+        ['delivered', 'manual_review', 'compensated'].includes(
+            fulfillment.status
+        )
+    ) {
+        return {
+            paid: true,
+            fulfillmentStatus: fulfillment.status,
+        }
+    }
+
+    throw new Error(
+        'Unexpected QRIS fulfillment result: ' +
+        JSON.stringify(fulfillment)
+    )
+}
+
+async function processFintarWebhook(event, client) {
+    if (
+        !event ||
+        typeof event.id !== 'string' ||
+        !event.id.trim() ||
+        typeof event.type !== 'string'
+    ) {
+        throw new Error('Invalid Fintar event')
+    }
+
+    if (!SUPPORTED_EVENTS.has(event.type)) {
+        return {
+            ignored: true,
+            eventType: event.type,
+        }
+    }
+
+    const payment = validatePaymentData(event.data)
+
+    const eventRecord = await createOrLoadEvent(
+        event,
+        payment
+    )
+
+    if (eventRecord.processingStatus === 'processed') {
+        return { duplicate: true }
+    }
+
+    const claim = await claimEvent(event.id)
+
+    if (claim.duplicate) {
+        return { duplicate: true }
+    }
+
+    if (claim.inProgress) {
+        throw new Error('Fintar event is already being processed')
+    }
+
+    try {
+        if (event.livemode !== true) {
+            throw new Error('Rejected non-live Fintar event')
+        }
+
+        const purchase = await findAndValidatePurchase(payment)
+
+        // payment.paid is trusted as the paid signal.
+        // Expired/failed events may also contain a succeeded snapshot.
+        const isPaid =
+            event.type === 'payment.paid' ||
+            payment.status === 'succeeded'
+
+        if (isPaid) {
+            await processPaidPurchase(purchase, client)
+        } else if (
+            event.type === 'payment.expired' ||
+            event.type === 'payment.failed'
+        ) {
+            const expectedStatus =
+                event.type === 'payment.expired'
+                    ? 'expired'
+                    : 'failed'
+
+            if (
+                payment.status &&
+                payment.status !== expectedStatus
+            ) {
+                throw new Error(
+                    `Unexpected ${event.type} payment status: ${payment.status}`
+                )
+            }
+
+            // Keep qrisActive locked for both expired and failed events.
+            // A later payment.paid event must still be accepted, so neither
+            // event alone is proof that this payment can never settle.
+            const terminalUpdate = {
+                paymentStatus: expectedStatus,
+            }
+
+            await Purchase.updateOne(
+                {
+                    _id: purchase._id,
+                    paymentMethod: 'qris',
+                    paymentStatus: 'pending',
+                },
+                {
+                    $set: terminalUpdate,
+                }
+            )
+
+            const latest = await Purchase.findById(purchase._id)
+
+            if (
+                !latest ||
+                ![
+                    expectedStatus,
+                    'paid',
+                ].includes(latest.paymentStatus)
+            ) {
+                throw new Error(
+                    'Unable to persist terminal payment state'
+                )
+            }
+        }
+
+        const marked = await FintarEvent.updateOne(
+            {
+                eventId: event.id,
+                processingStatus: 'processing',
+            },
+            {
+                $set: {
+                    processingStatus: 'processed',
+                    processedAt: new Date(),
+                    processingStartedAt: null,
+                    lastError: null,
+                },
+            }
+        )
+
+        if (marked.modifiedCount !== 1) {
+            throw new Error(
+                'Unable to persist Fintar event completion'
+            )
+        }
+
+        return { processed: true }
+
+    } catch (error) {
+        await FintarEvent.updateOne(
+            {
+                eventId: event.id,
+                processingStatus: 'processing',
+            },
+            {
+                $set: {
+                    processingStatus: 'failed',
+                    processingStartedAt: null,
+                    lastError: String(
+                        error.message || error
+                    ).slice(0, 1000),
+                },
+            }
+        )
+
+        throw error
+    }
+}
+
+module.exports = {
+    processFintarWebhook,
+}
