@@ -30,6 +30,9 @@ async function publishPurchaseHistory(client, purchase) {
         throw new Error('Purchase log channel is unavailable')
     }
 
+    const buyer = await User.findOne({ discordId: purchase.discordId })
+        .select('discordTag')
+
     const claimed = await Purchase.findOneAndUpdate(
         {
             _id: purchase._id,
@@ -57,8 +60,6 @@ async function publishPurchaseHistory(client, purchase) {
         }
     }
 
-    const buyer = await User.findOne({ discordId: claimed.discordId })
-        .select('discordTag')
     const buyerName = maskBuyerName(buyer?.discordTag)
     const lines = [
         `${config.emoji.crown} **Purchase History** ${config.emoji.crown}`,
