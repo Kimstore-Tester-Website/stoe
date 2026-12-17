@@ -54,9 +54,8 @@ function buildQrisDmContent(purchase, status) {
         ],
 
         success: [
-            `${config.emoji.success} **Purchase Successful**`,
+            `${config.emoji.success} **Purchase Successful!**`,
             '',
-            `${config.emoji.arrow} Your payment has been verified and your order has been delivered.`,
         ],
 
         manual_review: [
@@ -85,7 +84,7 @@ function buildQrisDmContent(purchase, status) {
         '',
         `${config.emoji.arrow} Product: **${purchase.productName}**`,
         `${config.emoji.arrow} Quantity: **${purchase.quantity}**`,
-        `${config.emoji.arrow} Amount: **${formatIDR(purchase.totalPriceIDR)}**`,
+        `${config.emoji.arrow} ${status === 'success' ? 'Total Paid' : 'Amount'}: **${formatIDR(purchase.totalPriceIDR)}**`,
         `${config.emoji.arrow} Order ID: \`${purchase.transactionId}\``,
     ].join('\n')
 }
