@@ -232,14 +232,7 @@ async function deliverQrisPurchase(client, purchaseId) {
         })
 
         const message = await buyer.send({
-            content: [
-                `${config.emoji.success} **Purchase Successful!**`,
-                `${config.emoji.arrow} Product: **${purchase.productName}**`,
-                `${config.emoji.arrow} Quantity: **${purchase.quantity}x**`,
-                `${config.emoji.arrow} Total Paid: **Rp${purchase.totalPriceIDR.toLocaleString('id-ID')}**`,
-                '',
-                `${config.emoji.blue_crown} Your purchased items are attached below.`,
-            ].join('\n'),
+            content: `${config.emoji.blue_crown} Your purchased items are attached below.`,
             files: [attachment],
         })
 
