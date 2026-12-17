@@ -1,4 +1,3 @@
-
 const mongoose = require('mongoose')
 
 const purchaseSchema = new mongoose.Schema({
@@ -48,6 +47,16 @@ const purchaseSchema = new mongoose.Schema({
         type: Number,
         required: true,
         immutable: true,
+    },
+
+    fintarBuyerAmountIDR: {
+        type: Number,
+        default: null,
+    },
+
+    fintarFeeIDR: {
+        type: Number,
+        default: null,
     },
 
     isScript: {
@@ -127,7 +136,7 @@ const purchaseSchema = new mongoose.Schema({
         type: Date,
         default: null,
     },
-    
+
     qrisDmChannelId: {
         type: String,
         default: null,
@@ -219,26 +228,27 @@ const purchaseSchema = new mongoose.Schema({
         type: Date,
         default: null,
     },
-    
+
     deliveredAt: {
         type: Date,
         default: null,
     },
-    
+
     compensationWL: {
         type: Number,
         default: 0,
-    },  
+    },
 
     compensationTransactionId: {
         type: String,
         default: null,
-    },  
+    },
 
     compensatedAt: {
         type: Date,
         default: null,
     },
+
     lastDeliveryError: {
         type: String,
         default: null,

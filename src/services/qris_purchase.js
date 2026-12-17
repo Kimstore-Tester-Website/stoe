@@ -135,6 +135,7 @@ async function createQrisPurchase(
             description: `Kim Store purchase: ${product.name} x${quantity}`,
             external_id: externalId,
             payment_methods: ['qris'],
+            fee_bearer: 'customer',
             expires_in_minutes: 5,
             customer: {
                 name: interaction.user.username,
@@ -217,7 +218,12 @@ async function createQrisPurchase(
     ) {
         transaction = {
             id: purchase.fintarTransactionId,
-            amount: purchase.totalPriceIDR,
+            amount: purchase.fintarBuyerAmountIDR ?? purchase.totalPriceIDR,
+            fee: purchase.fintarFeeIDR ?? 0,
+            net: purchase.totalPriceIDR,
+            fee_bearer: purchase.fintarBuyerAmountIDR != null
+                ? 'customer'
+                : 'merchant',
             payment: {
                 type: 'qr',
                 qr_string: purchase.fintarQrString,
@@ -268,7 +274,14 @@ async function createQrisPurchase(
             typeof transaction.payment.qr_string === 'string' &&
             transaction.payment.qr_string.length > 0 &&
             transaction.livemode === true &&
-            Number(transaction.amount) === purchase.totalPriceIDR &&
+            Number.isSafeInteger(Number(transaction.amount)) &&
+            Number.isSafeInteger(Number(transaction.fee)) &&
+            Number.isSafeInteger(Number(transaction.net)) &&
+            Number(transaction.fee) >= 0 &&
+            Number(transaction.net) === purchase.totalPriceIDR &&
+            Number(transaction.amount) ===
+                Number(transaction.net) + Number(transaction.fee) &&
+            transaction.fee_bearer === 'customer' &&
             transaction.expires_at
 
         if (!validResponse) {
@@ -280,7 +293,7 @@ async function createQrisPurchase(
                 {
                     $set: {
                         lastDeliveryError:
-                            'Fintar response failed QRIS/live/amount validation. Do not create another payment request.',
+                            'Fintar response failed QRIS/live/customer-fee/amount validation. Do not create another payment request.',
                         ...(transaction?.id
                             ? { fintarTransactionId: transaction.id }
                             : {}),
@@ -306,6 +319,8 @@ async function createQrisPurchase(
                     fintarTransactionId: transaction.id,
                     fintarQrString: transaction.payment.qr_string,
                     fintarExpiresAt: new Date(transaction.expires_at),
+                    fintarBuyerAmountIDR: Number(transaction.amount),
+                    fintarFeeIDR: Number(transaction.fee),
                     lastDeliveryError: null,
                 },
             },
@@ -349,8 +364,19 @@ async function createQrisPurchase(
         dmLines.push(`${config.emoji.arrow} Quantity: **${purchase.quantity}**`)
     }
 
+    if (purchase.fintarBuyerAmountIDR != null) {
+        dmLines.push(
+            `${config.emoji.arrow} Product price: **${formatIDR(purchase.totalPriceIDR)}**`,
+            `${config.emoji.arrow} QRIS fee: **${formatIDR(purchase.fintarFeeIDR || 0)}**`,
+            `${config.emoji.arrow} Total to pay: **${formatIDR(purchase.fintarBuyerAmountIDR)}**`
+        )
+    } else {
+        dmLines.push(
+            `${config.emoji.arrow} Amount: **${formatIDR(purchase.totalPriceIDR)}**`
+        )
+    }
+
     dmLines.push(
-        `${config.emoji.arrow} Amount: **${formatIDR(purchase.totalPriceIDR)}**`,
         `${config.emoji.arrow} Order ID: \`${purchase.transactionId}\``,
         `${config.emoji.arrow} Expires: **${expiryText} WIB**`,
         '',

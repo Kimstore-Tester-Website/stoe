@@ -35,6 +35,9 @@ function validatePaymentData(data) {
     const paymentRequestId = data.payment_request_id
     const externalId = data.external_id
     const amount = Number(data.amount)
+    const fee = Number(data.fee)
+    const net = Number(data.net)
+    const feeBearer = String(data.fee_bearer || '').toLowerCase()
     const currency = String(data.currency || '').toUpperCase()
     const status = data.status == null
         ? null
@@ -47,6 +50,12 @@ function validatePaymentData(data) {
         !externalId ||
         !Number.isSafeInteger(amount) ||
         amount <= 0 ||
+        !Number.isSafeInteger(fee) ||
+        fee < 0 ||
+        !Number.isSafeInteger(net) ||
+        net <= 0 ||
+        amount !== fee + net ||
+        !['merchant', 'customer'].includes(feeBearer) ||
         currency !== 'IDR' ||
         (
             status !== null &&
@@ -66,6 +75,9 @@ function validatePaymentData(data) {
         paymentRequestId,
         externalId,
         amount,
+        fee,
+        net,
+        feeBearer,
         currency,
         status,
     }
@@ -208,8 +220,26 @@ async function findAndValidatePurchase(payment) {
         throw new Error('Fintar transaction ID mismatch')
     }
 
-    if (purchase.totalPriceIDR !== payment.amount) {
-        throw new Error('Fintar payment amount mismatch')
+    const isCustomerFee =
+        purchase.fintarBuyerAmountIDR != null
+
+    if (isCustomerFee) {
+        if (
+            payment.feeBearer !== 'customer' ||
+            payment.net !== purchase.totalPriceIDR ||
+            payment.amount !== purchase.fintarBuyerAmountIDR ||
+            (
+                purchase.fintarFeeIDR != null &&
+                payment.fee !== purchase.fintarFeeIDR
+            )
+        ) {
+            throw new Error('Fintar customer-fee payment amount mismatch')
+        }
+    } else if (
+        payment.feeBearer !== 'merchant' ||
+        payment.amount !== purchase.totalPriceIDR
+    ) {
+        throw new Error('Fintar merchant-fee payment amount mismatch')
     }
 
     if (!purchase.fintarTransactionId) {
@@ -564,7 +594,27 @@ async function reconcileExpiredQrisPurchase(purchase, client) {
         transaction.payment_method === 'qris' &&
         String(transaction.currency).toUpperCase() === 'IDR' &&
         Number.isSafeInteger(Number(transaction.amount)) &&
-        Number(transaction.amount) === purchase.totalPriceIDR &&
+        Number.isSafeInteger(Number(transaction.fee)) &&
+        Number.isSafeInteger(Number(transaction.net)) &&
+        Number(transaction.fee) >= 0 &&
+        Number(transaction.amount) ===
+            Number(transaction.fee) + Number(transaction.net) &&
+        (
+            purchase.fintarBuyerAmountIDR != null
+                ? (
+                    transaction.fee_bearer === 'customer' &&
+                    Number(transaction.amount) === purchase.fintarBuyerAmountIDR &&
+                    Number(transaction.net) === purchase.totalPriceIDR &&
+                    (
+                        purchase.fintarFeeIDR == null ||
+                        Number(transaction.fee) === purchase.fintarFeeIDR
+                    )
+                )
+                : (
+                    transaction.fee_bearer === 'merchant' &&
+                    Number(transaction.amount) === purchase.totalPriceIDR
+                )
+        ) &&
         [
             'pending',
             'succeeded',

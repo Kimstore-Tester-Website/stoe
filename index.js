@@ -155,12 +155,12 @@ async function start() {
 
         const qrisReconciliationInterval = setInterval(() => {
             void runQrisReconciliation('Periodic')
-        }, 5000)
+        }, 10000)
 
         qrisReconciliationInterval.unref()
 
         console.log(
-            '[QRIS RECOVERY] Periodic expiry check enabled (every 5 seconds)'
+            '[QRIS RECOVERY] Periodic expiry check enabled (every 10 seconds)'
         )
 
         const recoveryCursor = Purchase.find({

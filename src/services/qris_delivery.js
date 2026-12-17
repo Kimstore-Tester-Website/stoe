@@ -274,11 +274,11 @@ async function deliverQrisPurchase(client, purchaseId) {
                 client,
                 [
                     `${config.emoji.success} **QRIS PURCHASE BACKUP**`,
-                    `${config.emoji.success} Buyer: <@${purchase.discordId}>`,
-                    `${config.emoji.success} Transaction: ${purchase.transactionId}`,
-                    `${config.emoji.success} Product: ${purchase.productName}`,
-                    `${config.emoji.success} Quantity: ${purchase.quantity}`,
-                    `${config.emoji.success} Total: Rp${purchase.totalPriceIDR.toLocaleString('id-ID')}`,
+                    `${config.emoji.arrow} Buyer: <@${purchase.discordId}>`,
+                    `${config.emoji.arrow} Transaction: ${purchase.transactionId}`,
+                    `${config.emoji.arrow} Product: ${purchase.productName}`,
+                    `${config.emoji.arrow} Quantity: ${purchase.quantity}`,
+                    `${config.emoji.arrow} Total: Rp${purchase.totalPriceIDR.toLocaleString('id-ID')}`,
                 ].join('\n'),
                 [backupAttachment]
             )
