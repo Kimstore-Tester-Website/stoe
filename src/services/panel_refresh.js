@@ -32,25 +32,44 @@ function startPanelRefresh(messages, query, intervalSeconds) {
 }
 
 async function restoreStorePanel(client, guildId, intervalSeconds) {
-    const state = await PanelState.findOne({ guildId, kind: 'store' })
+    const states = await PanelState.find({
+        guildId,
+        $or: [
+            { kind: 'store' },
+            { kind: /^store:/ },
+        ],
+    })
 
-    if (!state || !state.channelId || !state.messageId || !state.query) return false
+    let restored = 0
 
-    try {
-        const channel = await client.channels.fetch(state.channelId)
-        if (!channel || channel.guildId !== guildId) return false
+    for (const state of states) {
+        if (!state.channelId || !state.messageId || !state.query) {
+            continue
+        }
 
-        const message = await channel.messages.fetch(state.messageId)
-        const products = await Product.find(state.query)
+        try {
+            const channel = await client.channels.fetch(state.channelId)
 
-        refreshPanelTimestamp()
-        await message.edit(buildProductListPanel(products))
+            if (!channel || channel.guildId !== guildId) {
+                continue
+            }
 
-        startPanelRefresh([message], state.query, intervalSeconds)
-        return true
-    } catch (err) {
-        return false
+            const message = await channel.messages.fetch(state.messageId)
+            const products = await Product.find(state.query)
+
+            refreshPanelTimestamp()
+            await message.edit(buildProductListPanel(products))
+
+            startPanelRefresh([message], state.query, intervalSeconds)
+            restored += 1
+        } catch (err) {
+            console.error(
+                `[PANEL] Failed to restore store panel ${state.messageId}: ${err.message}`
+            )
+        }
     }
+
+    return restored > 0
 }
 
 module.exports = { startPanelRefresh, restoreStorePanel }
