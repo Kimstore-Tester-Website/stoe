@@ -585,19 +585,16 @@ async function sendStorePanel(interaction) {
         buildProductListPanel(products)
     )
 
-    await PanelState.deleteMany({
-        guildId: interaction.guild.id,
-        kind: /^store:/,
-    })
+    const panelKind = `store:${storeMessage.id}`
 
     await PanelState.findOneAndUpdate(
         {
             guildId: interaction.guild.id,
-            kind: 'store',
+            kind: panelKind,
         },
         {
             guildId: interaction.guild.id,
-            kind: 'store',
+            kind: panelKind,
             channelId: channel.id,
             messageId: storeMessage.id,
             query,
