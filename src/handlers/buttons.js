@@ -216,23 +216,6 @@ async function routeBuyButton(interaction) {
                 })
             }
 
-            if (!result.dmSent && Buffer.isBuffer(result.qrBuffer)) {
-                return interaction.editReply({
-                    content: [
-                        `${config.emoji.warning} **Your Discord DM is unavailable.**`,
-                        '',
-                        'Your QRIS payment has already been created. You can scan the QR image attached to this message.',
-                        'Do not create another payment request for this order.',
-                        'Payment will be verified automatically.',
-                    ].join('\n'),
-                    embeds: [],
-                    components: [],
-                    files: [{
-                        attachment: result.qrBuffer,
-                        name: `kimstore-qris-${transactionId}.png`,
-                    }],
-                })
-            }
 
             return interaction.editReply({
                 content: [
