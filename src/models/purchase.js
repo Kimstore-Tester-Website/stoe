@@ -265,6 +265,11 @@ const purchaseSchema = new mongoose.Schema({
         default: null,
     },
 
+    purchaseLogLastError: {
+        type: String,
+        default: null,
+    },
+
     lastDeliveryError: {
         type: String,
         default: null,
