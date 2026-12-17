@@ -410,7 +410,6 @@ async function createQrisPurchase(
             dmSent: false,
             dmTrackingFailed: true,
             purchase: latestBeforeDm,
-            qrBuffer,
         }
     }
 
@@ -468,6 +467,33 @@ async function createQrisPurchase(
         }
     }
 
+    const beforeSend = await Purchase.findOne({
+        _id: purchase._id,
+        paymentMethod: 'qris',
+        paymentStatus: 'pending',
+        qrisDmAttemptId: attemptId,
+    })
+
+    if (!beforeSend) {
+        await Purchase.updateOne(
+            { _id: purchase._id, qrisDmAttemptId: attemptId },
+            {
+                $set: {
+                    qrisDmAttemptId: null,
+                    qrisDmClaimedAt: null,
+                },
+            }
+        )
+
+        const latest = await Purchase.findById(purchase._id)
+
+        return {
+            error: latest?.paymentStatus === 'paid'
+                ? 'already_paid'
+                : 'payment_not_pending',
+        }
+    }
+
     let dmMessage
 
     try {
@@ -503,8 +529,8 @@ async function createQrisPurchase(
         return {
             ok: true,
             dmSent: false,
+            dmTrackingFailed: true,
             purchase: claimedPurchase,
-            qrBuffer,
         }
     }
 
