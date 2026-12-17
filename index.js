@@ -16,6 +16,9 @@ const migrateQrisActive = require('./src/services/migrate-qris-active')
 const {
     reconcileExpiredQrisPurchases,
 } = require('./src/services/fintar_webhook')
+const {
+    updateQrisDmStatus,
+} = require('./src/services/qris_dm_status')
 
 const client = createClient()
 registerEvents(client)
@@ -127,13 +130,31 @@ async function start() {
     }
 
 
-    client.once('ready', () => {
-        reconcileExpiredQrisPurchases(client).catch(error => {
+    client.once('ready', async () => {
+        try {
+            await reconcileExpiredQrisPurchases(client)
+        } catch (error) {
             console.error(
                 '[QRIS RECOVERY] Startup reconciliation failed:',
                 error
             )
-        })
+        }
+
+        const recoveryCursor = Purchase.find({
+            paymentMethod: 'qris',
+            paymentStatus: 'paid',
+            fulfillmentStatus: 'manual_review',
+            qrisDmChannelId: { $type: 'string' },
+            qrisDmMessageId: { $type: 'string' },
+        }).cursor()
+
+        for await (const purchase of recoveryCursor) {
+            await updateQrisDmStatus(
+                client,
+                purchase,
+                'manual_review'
+            )
+        }
     })
 
     await client.login(config.token)
