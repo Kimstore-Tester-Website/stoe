@@ -100,61 +100,51 @@ async function updateQrisDmStatus(client, purchase, requestedStatus) {
         return false
     }
 
-    const attemptId = require('crypto').randomUUID()
-    const staleBefore = new Date(Date.now() - 2 * 60 * 1000)
+    const crypto = require('crypto')
+    const attemptId = crypto.randomUUID()
+    const staleBefore = new Date(Date.now() - 10 * 60 * 1000)
 
-    let claimed = false
+    const claim = await Purchase.updateOne(
+        {
+            _id: purchase._id,
+            qrisDmChannelId: purchase.qrisDmChannelId,
+            qrisDmMessageId: purchase.qrisDmMessageId,
+            $or: [
+                { qrisDmEditAttemptId: null },
+                { qrisDmEditAttemptId: { $exists: false } },
+                { qrisDmEditClaimedAt: { $lte: staleBefore } },
+            ],
+        },
+        {
+            $set: {
+                qrisDmEditAttemptId: attemptId,
+                qrisDmEditClaimedAt: new Date(),
+                qrisDmEditPending: false,
+            },
+        }
+    )
 
-    try {
-        const claim = await Purchase.updateOne(
+    if (claim.modifiedCount !== 1) {
+        await Purchase.updateOne(
             {
                 _id: purchase._id,
-                qrisDmChannelId: purchase.qrisDmChannelId,
-                qrisDmMessageId: purchase.qrisDmMessageId,
-                $or: [
-                    { qrisDmEditAttemptId: null },
-                    { qrisDmEditAttemptId: { $exists: false } },
-                    { qrisDmEditClaimedAt: { $lte: staleBefore } },
-                ],
+                qrisDmEditAttemptId: { $ne: null },
             },
             {
                 $set: {
-                    qrisDmEditAttemptId: attemptId,
-                    qrisDmEditClaimedAt: new Date(),
+                    qrisDmEditPending: true,
                 },
             }
-        )
+        ).catch(() => {})
 
-        if (claim.modifiedCount !== 1) {
-            return false
-        }
+        return false
+    }
 
-        claimed = true
+    let updated = false
 
-        const latest = await Purchase.findById(purchase._id)
-
-        if (!latest) {
-            throw new Error('QRIS purchase no longer exists')
-        }
-
-        const status = resolveQrisDmStatus(latest)
-        const content = buildQrisDmContent(latest, status)
-
-        if (!content) {
-            return false
-        }
-
-        const stillOwner = await Purchase.exists({
-            _id: purchase._id,
-            qrisDmEditAttemptId: attemptId,
-        })
-
-        if (!stillOwner) {
-            return false
-        }
-
+    try {
         const channel = await client.channels.fetch(
-            latest.qrisDmChannelId
+            purchase.qrisDmChannelId
         )
 
         if (!channel?.isDMBased()) {
@@ -162,15 +152,66 @@ async function updateQrisDmStatus(client, purchase, requestedStatus) {
         }
 
         const message = await channel.messages.fetch(
-            latest.qrisDmMessageId
+            purchase.qrisDmMessageId
         )
 
-        await message.edit({
-            content,
-            attachments: [],
-        })
+        for (let attempt = 0; attempt < 5; attempt++) {
+            const latest = await Purchase.findById(purchase._id)
 
-        return true
+            if (!latest) {
+                throw new Error('QRIS purchase no longer exists')
+            }
+
+            const status = resolveQrisDmStatus(latest)
+            const content = buildQrisDmContent(latest, status)
+
+            if (!content) {
+                return false
+            }
+
+            const ownership = await Purchase.exists({
+                _id: purchase._id,
+                qrisDmEditAttemptId: attemptId,
+            })
+
+            if (!ownership) {
+                return false
+            }
+
+            await message.edit({
+                content,
+                attachments: [],
+            })
+
+            updated = true
+
+            const afterEdit = await Purchase.findById(purchase._id)
+
+            if (!afterEdit) {
+                return true
+            }
+
+            const afterStatus = resolveQrisDmStatus(afterEdit)
+            const pending = afterEdit.qrisDmEditPending === true
+
+            if (afterStatus === status && !pending) {
+                break
+            }
+
+            await Purchase.updateOne(
+                {
+                    _id: purchase._id,
+                    qrisDmEditAttemptId: attemptId,
+                },
+                {
+                    $set: {
+                        qrisDmEditPending: false,
+                    },
+                }
+            )
+        }
+
+        return updated
     } catch (error) {
         console.warn(
             '[QRIS DM STATUS] Failed to update:',
@@ -180,26 +221,24 @@ async function updateQrisDmStatus(client, purchase, requestedStatus) {
 
         return false
     } finally {
-        if (claimed) {
-            await Purchase.updateOne(
-                {
-                    _id: purchase._id,
-                    qrisDmEditAttemptId: attemptId,
+        await Purchase.updateOne(
+            {
+                _id: purchase._id,
+                qrisDmEditAttemptId: attemptId,
+            },
+            {
+                $set: {
+                    qrisDmEditAttemptId: null,
+                    qrisDmEditClaimedAt: null,
                 },
-                {
-                    $set: {
-                        qrisDmEditAttemptId: null,
-                        qrisDmEditClaimedAt: null,
-                    },
-                }
-            ).catch(error => {
-                console.error(
-                    '[QRIS DM STATUS] Failed to release edit claim:',
-                    purchase.transactionId,
-                    error.message
-                )
-            })
-        }
+            }
+        ).catch(error => {
+            console.error(
+                '[QRIS DM STATUS] Failed to release edit claim:',
+                purchase.transactionId,
+                error.message
+            )
+        })
     }
 }
 
