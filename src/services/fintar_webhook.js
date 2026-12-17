@@ -241,6 +241,132 @@ async function findAndValidatePurchase(payment) {
     return purchase
 }
 
+async function claimCompensationNotice(purchaseId, field) {
+    const claimed = await Purchase.findOneAndUpdate(
+        {
+            _id: purchaseId,
+            [field]: 'pending',
+        },
+        {
+            $set: {
+                [field]: 'sending',
+            },
+        },
+        {
+            new: true,
+        }
+    )
+
+    return Boolean(claimed)
+}
+
+async function sendCompensationNotifications(client, purchase) {
+    const notice = [
+        `${config.emoji.verify} **QRIS Purchase Update**`,
+        '',
+        `${config.emoji.arrow} Product: **${purchase.productName}**`,
+        `${config.emoji.arrow} Order ID: \`${purchase.transactionId}\``,
+        `${config.emoji.arrow} Your payment was received, but the product stock ran out.`,
+        `${config.emoji.arrow} **${purchase.compensationWL} WL** has been credited to your balance.`,
+    ].join('\\n')
+
+    const buyerClaimed = await claimCompensationNotice(
+        purchase._id,
+        'qrisCompensationBuyerNoticeState'
+    )
+
+    if (buyerClaimed) {
+        try {
+            if (!client) {
+                throw new Error('Discord client unavailable')
+            }
+
+            const buyer = await client.users.fetch(purchase.discordId)
+            await buyer.send(notice)
+
+            await Purchase.updateOne(
+                {
+                    _id: purchase._id,
+                    qrisCompensationBuyerNoticeState: 'sending',
+                },
+                {
+                    $set: {
+                        qrisCompensationBuyerNoticeState: 'sent',
+                    },
+                }
+            )
+        } catch (error) {
+            await Purchase.updateOne(
+                {
+                    _id: purchase._id,
+                    qrisCompensationBuyerNoticeState: 'sending',
+                },
+                {
+                    $set: {
+                        qrisCompensationBuyerNoticeState: 'unknown',
+                    },
+                }
+            )
+
+            console.warn(
+                '[QRIS COMPENSATION] Buyer notification outcome is unknown:',
+                purchase.transactionId,
+                error.message
+            )
+        }
+    }
+
+    const backupClaimed = await claimCompensationNotice(
+        purchase._id,
+        'qrisCompensationBackupNoticeState'
+    )
+
+    if (backupClaimed) {
+        try {
+            await sendBackupDM(
+                client,
+                [
+                    '**QRIS STOCK-OUT COMPENSATION**',
+                    `Transaction: ${purchase.transactionId}`,
+                    `Buyer: ${purchase.discordId}`,
+                    `Product: ${purchase.productName}`,
+                    `WL credited: ${purchase.compensationWL}`,
+                ].join('\\n')
+            )
+
+            await Purchase.updateOne(
+                {
+                    _id: purchase._id,
+                    qrisCompensationBackupNoticeState: 'sending',
+                },
+                {
+                    $set: {
+                        qrisCompensationBackupNoticeState: 'sent',
+                    },
+                }
+            )
+        } catch (error) {
+            await Purchase.updateOne(
+                {
+                    _id: purchase._id,
+                    qrisCompensationBackupNoticeState: 'sending',
+                },
+                {
+                    $set: {
+                        qrisCompensationBackupNoticeState: 'unknown',
+                    },
+                }
+            )
+
+            console.warn(
+                '[QRIS COMPENSATION] Backup notification outcome is unknown:',
+                purchase.transactionId,
+                error.message
+            )
+        }
+    }
+}
+
 async function processPaidPurchase(purchase, client) {
     await Purchase.updateOne(
         {
@@ -262,23 +388,62 @@ async function processPaidPurchase(purchase, client) {
     const current = await Purchase.findById(purchase._id)
 
     if (!current || current.paymentStatus !== 'paid') {
-        throw new Error(
-            'Purchase could not be confirmed as paid'
-        )
+        throw new Error('Purchase could not be confirmed as paid')
     }
 
-    const fulfillment = await allocateQrisPurchase(
-        current._id
-    )
+    let fulfillment
+
+    try {
+        fulfillment = await allocateQrisPurchase(current._id)
+    } catch (error) {
+        if (error.message !== 'Paid purchase product no longer exists') {
+            throw error
+        }
+
+        await Purchase.updateOne(
+            {
+                _id: current._id,
+                paymentStatus: 'paid',
+                fulfillmentStatus: 'pending',
+            },
+            {
+                $set: {
+                    fulfillmentStatus: 'manual_review',
+                    lastDeliveryError:
+                        'Product no longer exists after payment. Manual resolution is required; no stock or WL compensation was issued.',
+                },
+            }
+        )
+
+        const latest = await Purchase.findById(current._id)
+
+        if (latest?.fulfillmentStatus !== 'manual_review') {
+            throw new Error('Unable to persist missing-product manual review')
+        }
+
+        await updateQrisDmStatus(client, latest, 'manual_review')
+
+        await sendBackupDM(
+            client,
+            [
+                '**QRIS PAID ORDER NEEDS MANUAL REVIEW**',
+                `Transaction: ${latest.transactionId}`,
+                `Buyer: ${latest.discordId}`,
+                `Product: ${latest.productName}`,
+                'Reason: Product no longer exists. No automatic compensation was issued.',
+            ].join('\\n')
+        )
+
+        return {
+            paid: true,
+            fulfillmentStatus: 'manual_review',
+        }
+    }
 
     if (fulfillment?.error) {
-        throw new Error(
-            `QRIS fulfillment failed: ${fulfillment.error}`
-        )
+        throw new Error(`QRIS fulfillment failed: ${fulfillment.error}`)
     }
 
-    // Genuine stock-out: WL compensation is already committed
-    // atomically by allocateQrisPurchase().
     if (
         fulfillment?.compensated ||
         fulfillment?.status === 'compensated'
@@ -286,49 +451,11 @@ async function processPaidPurchase(purchase, client) {
         const latest = await Purchase.findById(current._id)
 
         if (!latest || latest.fulfillmentStatus !== 'compensated') {
-            throw new Error(
-                'WL compensation was not durably confirmed'
-            )
-        }
-        await updateQrisDmStatus(
-            client,
-            latest,
-            'compensated'
-        )
-        const notice = [
-            `${config.emoji.verify} **QRIS Purchase Update**`,
-            '',
-            `${config.emoji.arrow} Product: **${latest.productName}**`,
-            `${config.emoji.arrow} Order ID: \`${latest.transactionId}\``,
-            `${config.emoji.arrow} Your payment was received, but the product stock ran out.`,
-            `${config.emoji.arrow} **${latest.compensationWL} WL** has been credited to your balance.`,
-        ].join('\n')
-
-        try {
-            if (client) {
-                const buyer = await client.users.fetch(
-                    latest.discordId
-                )
-
-                await buyer.send(notice)
-            }
-        } catch (error) {
-            console.warn(
-                '[QRIS COMPENSATION] Buyer notification failed:',
-                error.message
-            )
+            throw new Error('WL compensation was not durably confirmed')
         }
 
-        await sendBackupDM(
-            client,
-            [
-                '**QRIS STOCK-OUT COMPENSATION**',
-                `Transaction: ${latest.transactionId}`,
-                `Buyer: ${latest.discordId}`,
-                `Product: ${latest.productName}`,
-                `WL credited: ${latest.compensationWL}`,
-            ].join('\n')
-        )
+        await updateQrisDmStatus(client, latest, 'compensated')
+        await sendCompensationNotifications(client, latest)
 
         return {
             paid: true,
@@ -336,8 +463,6 @@ async function processPaidPurchase(purchase, client) {
         }
     }
 
-    // Newly allocated purchase, or a previous attempt that
-    // already allocated stock but has not claimed delivery.
     if (
         fulfillment?.allocated ||
         (
@@ -346,17 +471,15 @@ async function processPaidPurchase(purchase, client) {
         )
     ) {
         if (!client) {
-            throw new Error(
-                'Discord client is unavailable for QRIS delivery'
-            )
+            throw new Error('Discord client is unavailable for QRIS delivery')
         }
 
-        const delivery = await deliverQrisPurchase(
-            client,
-            current._id
-        )
+        const delivery = await deliverQrisPurchase(client, current._id)
 
         if (delivery?.manualReview) {
+            const latest = await Purchase.findById(current._id)
+            await updateQrisDmStatus(client, latest || current, 'manual_review')
+
             return {
                 paid: true,
                 fulfillmentStatus: 'manual_review',
@@ -364,32 +487,44 @@ async function processPaidPurchase(purchase, client) {
         }
 
         if (delivery?.delivered) {
+            const latest = await Purchase.findById(current._id)
+            await updateQrisDmStatus(client, latest || current, 'success')
+
             return {
                 paid: true,
                 fulfillmentStatus: 'delivered',
             }
         }
 
-        // Another worker may already own the delivery claim.
         if (delivery?.skipped) {
-            return {
-                paid: true,
-                fulfillmentStatus: 'delivery_in_progress',
-            }
+            throw new Error(
+                'QRIS delivery is owned by another worker; event remains retryable'
+            )
         }
 
-        throw new Error(
-            'QRIS delivery did not reach a confirmed state'
-        )
+        throw new Error('QRIS delivery did not reach a confirmed state')
     }
 
-    // Already completed or deliberately held for manual review.
     if (
         fulfillment?.alreadyProcessed &&
         ['delivered', 'manual_review', 'compensated'].includes(
             fulfillment.status
         )
     ) {
+        const latest = await Purchase.findById(current._id)
+
+        if (latest) {
+            const status = latest.fulfillmentStatus === 'delivered'
+                ? 'success'
+                : latest.fulfillmentStatus
+
+            await updateQrisDmStatus(client, latest, status)
+
+            if (latest.fulfillmentStatus === 'compensated') {
+                await sendCompensationNotifications(client, latest)
+            }
+        }
+
         return {
             paid: true,
             fulfillmentStatus: fulfillment.status,
