@@ -11,8 +11,7 @@ function maskBuyerName(value) {
 async function publishPurchaseHistory(client, purchase) {
     if (
         !client ||
-        !purchase ||
-        purchase.fulfillmentStatus !== 'delivered' ||
+        !purchase?._id ||
         !['lock', 'qris'].includes(purchase.paymentMethod)
     ) {
         return { skipped: true, reason: 'purchase_not_delivered' }
@@ -68,11 +67,8 @@ async function publishPurchaseHistory(client, purchase) {
         `${config.emoji.arrow} Product: **${claimed.productName}**`,
     ]
 
-    if (!claimed.isScript) {
-        lines.push(`${config.emoji.arrow} Quantity: **${claimed.quantity}**`)
-    }
-
     lines.push(
+        `${config.emoji.arrow} Quantity: **${claimed.quantity}**`,
         `${config.emoji.arrow} Total: **${formatIDR(claimed.totalPriceIDR)} / ${claimed.totalPrice} ${config.emoji.wl}**`,
         `${config.emoji.arrow} Payment: **${claimed.paymentMethod.toUpperCase()}**`
     )
