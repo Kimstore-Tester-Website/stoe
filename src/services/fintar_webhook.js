@@ -19,6 +19,8 @@ const {
     sendBackupDM,
 } = require('./logs')
 
+const { publishPurchaseHistory } = require('./purchase_history')
+
 const SUPPORTED_EVENTS = new Set([
     'payment.paid',
     'payment.expired',
@@ -522,6 +524,9 @@ async function processPaidPurchase(purchase, client) {
         if (delivery?.delivered) {
             const latest = await Purchase.findById(current._id)
             await updateQrisDmStatus(client, latest || current, 'success')
+            if (latest?.fulfillmentStatus === 'delivered') {
+                await publishPurchaseHistory(client, latest)
+            }
 
             return {
                 paid: true,
@@ -555,6 +560,9 @@ async function processPaidPurchase(purchase, client) {
 
             if (latest.fulfillmentStatus === 'compensated') {
                 await sendCompensationNotifications(client, latest)
+            }
+            if (latest.fulfillmentStatus === 'delivered') {
+                await publishPurchaseHistory(client, latest)
             }
         }
 
