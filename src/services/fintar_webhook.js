@@ -268,7 +268,7 @@ async function sendCompensationNotifications(client, purchase) {
         `${config.emoji.arrow} Order ID: \`${purchase.transactionId}\``,
         `${config.emoji.arrow} Your payment was received, but the product stock ran out.`,
         `${config.emoji.arrow} **${purchase.compensationWL} WL** has been credited to your balance.`,
-    ].join('\\n')
+    ].join('\n')
 
     const buyerClaimed = await claimCompensationNotice(
         purchase._id,
@@ -331,7 +331,7 @@ async function sendCompensationNotifications(client, purchase) {
                     `Buyer: ${purchase.discordId}`,
                     `Product: ${purchase.productName}`,
                     `WL credited: ${purchase.compensationWL}`,
-                ].join('\\n')
+                ].join('\n')
             )
 
             await Purchase.updateOne(
@@ -431,7 +431,7 @@ async function processPaidPurchase(purchase, client) {
                 `Buyer: ${latest.discordId}`,
                 `Product: ${latest.productName}`,
                 'Reason: Product no longer exists. No automatic compensation was issued.',
-            ].join('\\n')
+            ].join('\n')
         )
 
         return {
