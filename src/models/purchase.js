@@ -153,6 +153,28 @@ const purchaseSchema = new mongoose.Schema({
         default: null,
     },
 
+    qrisDmEditAttemptId: {
+        type: String,
+        default: null,
+    },
+
+    qrisDmEditClaimedAt: {
+        type: Date,
+        default: null,
+    },
+
+    qrisCompensationBuyerNoticeState: {
+        type: String,
+        enum: ['pending', 'sending', 'sent', 'unknown'],
+        default: 'pending',
+    },
+
+    qrisCompensationBackupNoticeState: {
+        type: String,
+        enum: ['pending', 'sending', 'sent', 'unknown'],
+        default: 'pending',
+    },
+
     paymentInstructions: {
         title: {
             type: String,
