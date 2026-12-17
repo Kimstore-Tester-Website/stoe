@@ -245,7 +245,10 @@ async function claimCompensationNotice(purchaseId, field) {
     const claimed = await Purchase.findOneAndUpdate(
         {
             _id: purchaseId,
-            [field]: 'pending',
+            $or: [
+                { [field]: 'pending' },
+                { [field]: null },
+            ],
         },
         {
             $set: {
