@@ -94,18 +94,67 @@ async function updateQrisDmStatus(client, purchase, requestedStatus) {
         !client ||
         !purchase?._id ||
         !purchase?.qrisDmChannelId ||
-        !purchase?.qrisDmMessageId
+        !purchase?.qrisDmMessageId ||
+        !requestedStatus
     ) {
         return false
     }
 
-    if (!requestedStatus) {
-        return false
-    }
+    const attemptId = require('crypto').randomUUID()
+    const staleBefore = new Date(Date.now() - 2 * 60 * 1000)
+
+    let claimed = false
 
     try {
+        const claim = await Purchase.updateOne(
+            {
+                _id: purchase._id,
+                qrisDmChannelId: purchase.qrisDmChannelId,
+                qrisDmMessageId: purchase.qrisDmMessageId,
+                $or: [
+                    { qrisDmEditAttemptId: null },
+                    { qrisDmEditAttemptId: { $exists: false } },
+                    { qrisDmEditClaimedAt: { $lte: staleBefore } },
+                ],
+            },
+            {
+                $set: {
+                    qrisDmEditAttemptId: attemptId,
+                    qrisDmEditClaimedAt: new Date(),
+                },
+            }
+        )
+
+        if (claim.modifiedCount !== 1) {
+            return false
+        }
+
+        claimed = true
+
+        const latest = await Purchase.findById(purchase._id)
+
+        if (!latest) {
+            throw new Error('QRIS purchase no longer exists')
+        }
+
+        const status = resolveQrisDmStatus(latest)
+        const content = buildQrisDmContent(latest, status)
+
+        if (!content) {
+            return false
+        }
+
+        const stillOwner = await Purchase.exists({
+            _id: purchase._id,
+            qrisDmEditAttemptId: attemptId,
+        })
+
+        if (!stillOwner) {
+            return false
+        }
+
         const channel = await client.channels.fetch(
-            purchase.qrisDmChannelId
+            latest.qrisDmChannelId
         )
 
         if (!channel?.isDMBased()) {
@@ -113,48 +162,13 @@ async function updateQrisDmStatus(client, purchase, requestedStatus) {
         }
 
         const message = await channel.messages.fetch(
-            purchase.qrisDmMessageId
+            latest.qrisDmMessageId
         )
-
-        let latest = await Purchase.findById(purchase._id)
-
-        if (!latest) {
-            throw new Error('QRIS purchase no longer exists')
-        }
-
-        let status = resolveQrisDmStatus(latest)
-        let content = buildQrisDmContent(latest, status)
-
-        if (!content) {
-            return false
-        }
 
         await message.edit({
             content,
             attachments: [],
         })
-
-        latest = await Purchase.findById(purchase._id)
-
-        if (!latest) {
-            return true
-        }
-
-        const latestStatus = resolveQrisDmStatus(latest)
-
-        if (latestStatus !== status) {
-            content = buildQrisDmContent(
-                latest,
-                latestStatus
-            )
-
-            if (content) {
-                await message.edit({
-                    content,
-                    attachments: [],
-                })
-            }
-        }
 
         return true
     } catch (error) {
@@ -165,6 +179,27 @@ async function updateQrisDmStatus(client, purchase, requestedStatus) {
         )
 
         return false
+    } finally {
+        if (claimed) {
+            await Purchase.updateOne(
+                {
+                    _id: purchase._id,
+                    qrisDmEditAttemptId: attemptId,
+                },
+                {
+                    $set: {
+                        qrisDmEditAttemptId: null,
+                        qrisDmEditClaimedAt: null,
+                    },
+                }
+            ).catch(error => {
+                console.error(
+                    '[QRIS DM STATUS] Failed to release edit claim:',
+                    purchase.transactionId,
+                    error.message
+                )
+            })
+        }
     }
 }
 
