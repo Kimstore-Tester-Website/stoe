@@ -7,10 +7,10 @@ const {
 } = require('../services/store')
 const Purchase = require('../models/purchase')
 
-const { sendBackupDM, logPurchase } = require('../services/logs')
+const { sendBackupDM } = require('../services/logs')
+const { publishPurchaseHistory } = require('../services/purchase_history')
 const { consumeCooldown } = require('../services/cooldown')
 const { isOwner } = require('../services/access')
-const { maskName } = require('../services/owner_ui')
 const qris = require('../services/qris')
 const { formatIDR } = require('../services/currency')
 const Product = require('../models/product')
@@ -311,6 +311,10 @@ async function deliverStockPurchase(
         }).catch(console.error)
     }
 
+    await publishPurchaseHistory(interaction.client, purchase).catch(error => {
+        console.error('[PURCHASE HISTORY] LOCK log failed:', transactionId, error)
+    })
+
     const backupAttachment = new AttachmentBuilder(
         buffer,
         {
@@ -408,6 +412,10 @@ async function fulfillScriptPurchase(
         }).catch(console.error)
     }
 
+    await publishPurchaseHistory(interaction.client, purchase).catch(error => {
+        console.error('[PURCHASE HISTORY] LOCK script log failed:', transactionId, error)
+    })
+
     return finishScriptPurchase(
         interaction,
         user,
@@ -443,21 +451,6 @@ async function executePurchase(
     }
 
     const { user, product, items, totalPrice, totalPriceIDR } = result
-
-    if (interaction.guild) {
-        const buyerName = String(user.discordTag || 'Buyer').split('#')[0]
-
-        const purchaseLog = [
-            `${config.emoji.crown} **Purchase History** ${config.emoji.crown}`,
-            '',
-            `${config.emoji.arrow} Buyer: **${maskName(buyerName)}**`,
-            `${config.emoji.arrow} Product: **${product.name}**`,
-            ...(!product.isScript ? [`${config.emoji.arrow} Quantity: **${quantity}**`] : []),
-            `${config.emoji.arrow} Total: **${formatIDR(totalPriceIDR)} / ${totalPrice} ${config.emoji.wl}**`,
-        ].join('\n')
-
-        await logPurchase(interaction.guild, purchaseLog)
-    }
 
     if (product.isScript) {
         return fulfillScriptPurchase(
