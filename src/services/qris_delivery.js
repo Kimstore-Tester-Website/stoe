@@ -3,6 +3,9 @@ const { AttachmentBuilder } = require('discord.js')
 
 const Purchase = require('../models/purchase')
 const { sendBackupDM } = require('./logs')
+const {
+    updateQrisDmStatus,
+} = require('./qris_dm_status')
 
 async function markManualReview(purchase, error) {
     const message = String(
@@ -46,6 +49,12 @@ async function markManualReview(purchase, error) {
             `Failed to persist manual review. Current status: ${current.fulfillmentStatus}`
         )
     }
+
+    await updateQrisDmStatus(
+        purchase.client,
+        purchase,
+        'manual_review'
+    )
 
     await sendBackupDM(
         purchase.client,
@@ -157,12 +166,21 @@ async function deliverQrisPurchase(client, purchaseId) {
                     'Roles granted, but delivery status could not be recorded'
                 )
             }
+            const latestPurchase = await Purchase.findById(
+                purchase._id
+            )
 
             return {
                 delivered: true,
                 type: 'script',
                 purchaseId: purchase._id,
             }
+            
+            await updateQrisDmStatus(
+                client,
+                latestPurchase || purchase,
+                'success'
+            )
 
         } catch (error) {
             await markManualReview(
@@ -235,7 +253,15 @@ async function deliverQrisPurchase(client, purchaseId) {
                 'Items were sent, but delivery status could not be recorded'
             )
         }
+        const latestPurchase = await Purchase.findById(
+            purchase._id
+        )
 
+        await updateQrisDmStatus(
+            client,
+            latestPurchase || purchase,
+            'success'
+        )
         const backupAttachment = new AttachmentBuilder(
             buffer,
             {

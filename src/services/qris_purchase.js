@@ -3,25 +3,15 @@ const { AttachmentBuilder } = require('discord.js')
 const User = require('../models/user')
 const Purchase = require('../models/purchase')
 const settings = require('./settings')
-const { idrToWL, formatIDR, formatCurrency } = require('./currency')
+const { idrToWL, formatIDR } = require('./currency')
 const fintar = require('./fintar')
 const config = require('../config')
-
-function buildInstructions(instructions) {
-    if (!instructions || !Array.isArray(instructions.steps)) return ''
-
-    const lines = []
-
-    if (instructions.title) {
-        lines.push(`**${instructions.title}**`)
-    }
-
-    for (const [index, step] of instructions.steps.entries()) {
-        lines.push(`${index + 1}. ${step}`)
-    }
-
-    return lines.join('\n')
-}
+const {
+    reconcileExpiredQrisPurchase,
+} = require('./fintar_webhook')
+const {
+    updateQrisDmStatus,
+} = require('./qris_dm_status')
 
 async function createQrisPurchase(
     interaction,
@@ -96,9 +86,6 @@ async function createQrisPurchase(
         })
 
         if (activePurchase) {
-            // If the previous create request timed out before its response
-            // was saved, resume the exact same request using its persisted
-            // idempotency key and byte-identical body. Never create a new key.
             if (!activePurchase.fintarTransactionId) {
                 if (
                     activePurchase.paymentStatus !== 'pending' ||
@@ -109,12 +96,42 @@ async function createQrisPurchase(
                 }
 
                 purchase = activePurchase
+
             } else {
-                // An existing provider transaction keeps the user's QRIS slot
-                // locked until its paid webhook is processed or an Owner
-                // performs an explicit, verified reconciliation.
-                return { error: 'active_payment_exists' }
+                const expiresAt = activePurchase.fintarExpiresAt
+
+                if (
+                    expiresAt &&
+                    new Date(expiresAt).getTime() <= Date.now()
+                ) {
+                    try {
+                        await reconcileExpiredQrisPurchase(
+                            activePurchase,
+                            interaction.client
+                        )
+                    } catch (error) {
+                        console.error(
+                            '[FINTAR] Active QRIS reconciliation failed:',
+                            activePurchase.transactionId,
+                            error.message
+                        )
+
+                        return { error: 'active_payment_exists' }
+                    }
+
+                    const latestActivePurchase = await Purchase.findOne({
+                        discordId: interaction.user.id,
+                        qrisActive: true,
+                    })
+
+                    if (latestActivePurchase) {
+                        return { error: 'active_payment_exists' }
+                    }
+                } else {
+                    return { error: 'active_payment_exists' }
+                }
             }
+
         }
     }
 
@@ -128,6 +145,7 @@ async function createQrisPurchase(
             description: `Kim Store purchase: ${product.name} x${quantity}`,
             external_id: externalId,
             payment_methods: ['qris'],
+            expires_in_minutes: 5,
             customer: {
                 name: interaction.user.username,
                 email: `${String(user.growId).trim().toLowerCase()}@gmail.com`,
@@ -215,7 +233,6 @@ async function createQrisPurchase(
                 qr_string: purchase.fintarQrString,
             },
             expires_at: purchase.fintarExpiresAt,
-            instructions: purchase.paymentInstructions,
         }
     } else {
         try {
@@ -299,12 +316,6 @@ async function createQrisPurchase(
                     fintarTransactionId: transaction.id,
                     fintarQrString: transaction.payment.qr_string,
                     fintarExpiresAt: new Date(transaction.expires_at),
-                    paymentInstructions: {
-                        title: transaction.instructions?.title || null,
-                        steps: Array.isArray(transaction.instructions?.steps)
-                            ? transaction.instructions.steps.map(String)
-                            : [],
-                    },
                     lastDeliveryError: null,
                 },
             },
@@ -338,32 +349,92 @@ async function createQrisPurchase(
         timeStyle: 'short',
     })
 
-    const dmContent = [
-        '**Kim Store | QRIS Payment**',
+    const dmLines = [
+        `${config.emoji.verify} **Kim Store QRIS Payment**`,
         '',
-        `Product: **${purchase.productName}**`,
-        `Quantity: **${purchase.quantity}**`,
-        `GrowID: **${purchase.growId}**`,
-        `Amount: **${formatIDR(purchase.totalPriceIDR)}**`,
-        `WL equivalent: **${formatCurrency(purchase.totalPrice)}**`,
-        `Order ID: \`${purchase.transactionId}\``,
-        `Expires: **${expiryText} WIB**`,
+        `${config.emoji.arrow} Product: **${purchase.productName}**`,
+    ]
+
+    if (!purchase.isScript) {
+        dmLines.push(`${config.emoji.arrow} Quantity: **${purchase.quantity}**`)
+    }
+
+    dmLines.push(
+        `${config.emoji.arrow} Amount: **${formatIDR(purchase.totalPriceIDR)}**`,
+        `${config.emoji.arrow} Order ID: \`${purchase.transactionId}\``,
+        `${config.emoji.arrow} Expires: **${expiryText} WIB**`,
         '',
-        buildInstructions(purchase.paymentInstructions),
-        '',
-        'Scan the QR image above to pay. Payment will be verified automatically. Do not send payment proof as a substitute for system confirmation.',
-    ].filter(Boolean).join('\n')
+        `${config.emoji.loading} Scan the QR image above to pay. Payment will be verified automatically.`
+    )
+
+    const dmContent = dmLines.join('\n')
 
     try {
-        await interaction.user.send({
+        const dmMessage = await interaction.user.send({
             content: dmContent,
             files: [attachment],
         })
 
+        await Purchase.updateOne(
+            {
+                _id: purchase._id,
+            },
+            {
+                $set: {
+                    qrisDmChannelId: dmMessage.channelId,
+                    qrisDmMessageId: dmMessage.id,
+                },
+            }
+        )
+
+        // Check again in case payment or fulfillment completed
+        // before the DM message IDs were saved.
+        const latestPurchase = await Purchase.findById(
+            purchase._id
+        )
+
+        if (latestPurchase) {
+            if (
+                latestPurchase.fulfillmentStatus === 'delivered'
+            ) {
+                await updateQrisDmStatus(
+                    interaction.client,
+                    latestPurchase,
+                    'success'
+                )
+            } else if (
+                latestPurchase.fulfillmentStatus === 'manual_review'
+            ) {
+                await updateQrisDmStatus(
+                    interaction.client,
+                    latestPurchase,
+                    'manual_review'
+                )
+            } else if (
+                latestPurchase.fulfillmentStatus === 'compensated'
+            ) {
+                await updateQrisDmStatus(
+                    interaction.client,
+                    latestPurchase,
+                    'compensated'
+                )
+            } else if (
+                ['expired', 'failed'].includes(
+                    latestPurchase.paymentStatus
+                )
+            ) {
+                await updateQrisDmStatus(
+                    interaction.client,
+                    latestPurchase,
+                    'expired'
+                )
+            }
+        }
+
         return {
             ok: true,
             dmSent: true,
-            purchase,
+            purchase: latestPurchase || purchase,
         }
     } catch (error) {
         console.warn(

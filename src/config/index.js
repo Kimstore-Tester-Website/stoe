@@ -58,5 +58,6 @@ module.exports = {
         verify: '<a:Verify:1412183180668174500>',
         fire: '<a:aredcrown:1412182876174291024>',
         back: '<a:CEKLISB:1412315218641551440>',
+        qris: '<:qris:1583004147890790500>',
     }
 }

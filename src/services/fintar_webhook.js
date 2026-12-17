@@ -1,6 +1,10 @@
 
 const FintarEvent = require('../models/fintar_event')
 const Purchase = require('../models/purchase')
+const fintar = require('./fintar')
+const {
+    updateQrisDmStatus,
+} = require('./qris_dm_status')
 
 const {
     allocateQrisPurchase,
@@ -285,14 +289,18 @@ async function processPaidPurchase(purchase, client) {
                 'WL compensation was not durably confirmed'
             )
         }
-
+        await updateQrisDmStatus(
+            client,
+            latest,
+            'compensated'
+        )
         const notice = [
-            '**QRIS Purchase Update**',
+            `${config.emoji.verify} **QRIS Purchase Update**`,
             '',
-            `Product: **${latest.productName}**`,
-            `Order ID: \`${latest.transactionId}\``,
-            `Your payment was received, but the product stock ran out.`,
-            `**${latest.compensationWL} WL** has been credited to your balance.`,
+            `${config.emoji.arrow} Product: **${latest.productName}**`,
+            `${config.emoji.arrow} Order ID: \`${latest.transactionId}\``,
+            `${config.emoji.arrow} Your payment was received, but the product stock ran out.`,
+            `${config.emoji.arrow} **${latest.compensationWL} WL** has been credited to your balance.`,
         ].join('\n')
 
         try {
@@ -391,6 +399,194 @@ async function processPaidPurchase(purchase, client) {
         'Unexpected QRIS fulfillment result: ' +
         JSON.stringify(fulfillment)
     )
+}
+
+async function reconcileExpiredQrisPurchase(purchase, client) {
+    if (
+        !purchase ||
+        purchase.paymentMethod !== 'qris' ||
+        purchase.qrisActive !== true ||
+        !purchase.fintarTransactionId ||
+        !purchase.fintarExpiresAt ||
+        new Date(purchase.fintarExpiresAt).getTime() > Date.now()
+    ) {
+        return { skipped: true, reason: 'not_eligible' }
+    }
+
+    const transaction = await fintar.getTransaction(
+        purchase.fintarTransactionId
+    )
+
+    const valid =
+        transaction &&
+        transaction.id === purchase.fintarTransactionId &&
+        transaction.external_id === purchase.fintarExternalId &&
+        transaction.livemode === true &&
+        transaction.payment_method === 'qris' &&
+        String(transaction.currency).toUpperCase() === 'IDR' &&
+        Number.isSafeInteger(Number(transaction.amount)) &&
+        Number(transaction.amount) === purchase.totalPriceIDR &&
+        [
+            'pending',
+            'succeeded',
+            'expired',
+            'canceled',
+            'failed',
+        ].includes(String(transaction.status).toLowerCase())
+
+    if (!valid) {
+        throw new Error(
+            'Fintar reconciliation response failed transaction validation'
+        )
+    }
+
+    const status = String(transaction.status).toLowerCase()
+
+    if (status === 'pending') {
+        return {
+            pending: true,
+            locked: true,
+        }
+    }
+
+    if (status === 'succeeded') {
+        await processPaidPurchase(purchase, client)
+
+        return {
+            paid: true,
+            locked: false,
+        }
+    }
+
+    const localStatus = status === 'failed'
+        ? 'failed'
+        : 'expired'
+
+    const released = await Purchase.updateOne(
+        {
+            _id: purchase._id,
+            paymentMethod: 'qris',
+            qrisActive: true,
+            fintarTransactionId: purchase.fintarTransactionId,
+            paymentStatus: {
+                $in: ['pending', 'expired', 'failed'],
+            },
+            fintarExpiresAt: {
+                $lte: new Date(),
+            },
+        },
+        {
+            $set: {
+                paymentStatus: localStatus,
+                qrisActive: false,
+            },
+        }
+    )
+
+    if (released.modifiedCount === 1) {
+        console.log(
+            `[QRIS RECOVERY] Released expired lock: ${purchase.transactionId} (${status})`
+        )
+        const expiredPurchase = await Purchase.findById(
+            purchase._id
+        )
+
+        await updateQrisDmStatus(
+            client,
+            expiredPurchase || purchase,
+            'expired'
+        )
+
+        return {
+            expired: true,
+            locked: false,
+            status,
+        }
+    }
+
+    const current = await Purchase.findById(purchase._id)
+
+    if (current?.paymentStatus === 'paid') {
+        await processPaidPurchase(current, client)
+
+        return {
+            paid: true,
+            locked: false,
+        }
+    }
+
+    if (current?.qrisActive === false) {
+        return {
+            alreadyReleased: true,
+            locked: false,
+        }
+    }
+
+    throw new Error(
+        'QRIS lock state changed during reconciliation'
+    )
+}
+
+async function reconcileExpiredQrisPurchases(client) {
+    const cursor = Purchase.find({
+        paymentMethod: 'qris',
+        qrisActive: true,
+        paymentStatus: {
+            $in: ['pending', 'expired', 'failed'],
+        },
+        fintarTransactionId: {
+            $type: 'string',
+        },
+        fintarExpiresAt: {
+            $lte: new Date(),
+        },
+    }).cursor()
+
+    let checked = 0
+    let released = 0
+    let paid = 0
+    let failed = 0
+
+    for await (const purchase of cursor) {
+        checked++
+
+        try {
+            const result = await reconcileExpiredQrisPurchase(
+                purchase,
+                client
+            )
+
+            if (
+                result.expired ||
+                result.alreadyReleased
+            ) {
+                released++
+            }
+
+            if (result.paid) {
+                paid++
+            }
+        } catch (error) {
+            failed++
+
+            console.error(
+                '[QRIS RECOVERY] Reconciliation failed:',
+                purchase.transactionId,
+                error.message
+            )
+        }
+    }
+
+    console.log(
+        `[QRIS RECOVERY] Checked: ${checked}, released: ${released}, paid: ${paid}, failed: ${failed}`
+    )
+
+    return {
+        checked,
+        released,
+        paid,
+        failed,
+    }
 }
 
 async function processFintarWebhook(event, client) {
@@ -543,4 +739,6 @@ async function processFintarWebhook(event, client) {
 
 module.exports = {
     processFintarWebhook,
+    reconcileExpiredQrisPurchase,
+    reconcileExpiredQrisPurchases,
 }

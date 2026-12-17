@@ -28,11 +28,13 @@ function paymentMethodRow(transactionId) {
                     label: 'Lock Balance',
                     description: 'Pay using your existing WL balance',
                     value: 'lock',
+                    emoji: config.emoji.wl,
                 },
                 {
                     label: 'QRIS',
                     description: 'Pay directly using QRIS',
                     value: 'qris',
+                    emoji: config.emoji.qris,
                 },
             )
     )
@@ -68,10 +70,7 @@ async function openPaymentMethodSelect(interaction, product, quantity, transacti
 
     await interaction.reply({
         content: [
-            `**${product.name}**`,
-            `Quantity: **${quantity}**`,
-            '',
-            'Choose how you want to pay:',
+            `${config.emoji.verify} Choose how you want to pay`,
         ].join('\n'),
         components: [paymentMethodRow(transactionId)],
         flags: MessageFlags.Ephemeral,
@@ -150,7 +149,9 @@ async function routePaymentMethodSelect(interaction) {
         .setDescription([
             `${config.emoji.arrow} Product: **${product.name}**`,
             `${config.emoji.arrow} Code: **${product.productId}**`,
-            `${config.emoji.arrow} Quantity: **${selection.quantity}**`,
+            ...(!product.isScript
+                ? [`${config.emoji.arrow} Quantity: **${selection.quantity}**`]
+                : []),
             `${config.emoji.arrow} Total: **${priceLine}**`,
             `${config.emoji.arrow} Payment Method: **${methodLabel}**`,
             '',

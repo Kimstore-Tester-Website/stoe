@@ -184,10 +184,10 @@ async function routeBuyButton(interaction) {
                 return interaction.editReply({
                     content: [
                         `${config.emoji.success} **QRIS payment created successfully.**`,
-                        '',
-                        'Your QR code and payment instructions have been sent to your Discord DM.',
-                        'Please check your DM and complete the payment before it expires.',
-                        'Your order will be processed automatically after payment is verified.',
+                        ``,
+                        `${config.emoji.arrow} Your QR code and payment instructions have been sent to your Discord DM.`,
+                        `${config.emoji.arrow} Please check your DM and complete the payment before it expires.`,
+                        `${config.emoji.arrow} Your order will be processed automatically after payment is verified.`,
                     ].join('\n'),
                     embeds: [],
                     components: [],
@@ -238,7 +238,6 @@ async function routeBuyButton(interaction) {
         transactionId
     )
 }
-
 
 module.exports = {
     throttle,

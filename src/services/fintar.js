@@ -75,6 +75,19 @@ async function createTransaction({ idempotencyKey, rawBody }) {
     })
 }
 
+async function getTransaction(transactionId) {
+    if (
+        typeof transactionId !== 'string' ||
+        !transactionId.trim()
+    ) {
+        throw new Error('Fintar transaction ID is required')
+    }
+
+    return request(
+        `/transactions/${encodeURIComponent(transactionId)}`
+    )
+}
+
 function safeEqualHex(candidate, expected) {
     if (
         typeof candidate !== 'string' ||
@@ -174,8 +187,10 @@ async function generateQrImage(qrString) {
     })
 }
 
+
 module.exports = {
     createTransaction,
+    getTransaction,
     verifyWebhookSignature,
     generateQrImage,
 }

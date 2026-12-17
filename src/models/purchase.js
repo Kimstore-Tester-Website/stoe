@@ -127,6 +127,16 @@ const purchaseSchema = new mongoose.Schema({
         type: Date,
         default: null,
     },
+    
+    qrisDmChannelId: {
+        type: String,
+        default: null,
+    },
+
+    qrisDmMessageId: {
+        type: String,
+        default: null,
+    },
 
     paymentInstructions: {
         title: {

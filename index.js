@@ -13,6 +13,9 @@ const migrateBalanceTransactions = require('./src/services/migrate-balance-trans
 const migrateProductPrices = require('./src/services/migrate-product-prices')
 const FintarEvent = require('./src/models/fintar_event')
 const migrateQrisActive = require('./src/services/migrate-qris-active')
+const {
+    reconcileExpiredQrisPurchases,
+} = require('./src/services/fintar_webhook')
 
 const client = createClient()
 registerEvents(client)
@@ -123,8 +126,19 @@ async function start() {
         console.log('[RECOVERY] No interrupted purchases found')
     }
 
+
+    client.once('ready', () => {
+        reconcileExpiredQrisPurchases(client).catch(error => {
+            console.error(
+                '[QRIS RECOVERY] Startup reconciliation failed:',
+                error
+            )
+        })
+    })
+
     await client.login(config.token)
     console.log('[BOT] Discord client logged in')
+
 
     server = app.listen(PORT, '0.0.0.0', () => {
         console.log(
