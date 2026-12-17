@@ -249,6 +249,22 @@ const purchaseSchema = new mongoose.Schema({
         default: null,
     },
 
+    purchaseLogState: {
+        type: String,
+        enum: ['pending', 'sending', 'sent', 'unknown'],
+        default: 'pending',
+    },
+
+    purchaseLogSentAt: {
+        type: Date,
+        default: null,
+    },
+
+    purchaseLogMessageId: {
+        type: String,
+        default: null,
+    },
+
     lastDeliveryError: {
         type: String,
         default: null,
