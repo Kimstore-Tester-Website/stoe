@@ -136,12 +136,6 @@ async function getOriginalPurchase(discordId, productId) {
             $type: 'date',
         },
     })
-        .sort({
-            paymentPaidAt: 1,
-            deliveredAt: 1,
-            createdAt: 1,
-            transactionId: 1,
-        })
         .select({
             transactionId: 1,
             totalPriceIDR: 1,
@@ -151,6 +145,18 @@ async function getOriginalPurchase(discordId, productId) {
             createdAt: 1,
         })
         .lean()
+
+    purchases.sort((a, b) => {
+        const aTime = new Date(
+            a.paymentPaidAt || a.deliveredAt || a.createdAt
+        ).getTime()
+        const bTime = new Date(
+            b.paymentPaidAt || b.deliveredAt || b.createdAt
+        ).getTime()
+
+        return aTime - bTime ||
+            String(a.transactionId).localeCompare(String(b.transactionId))
+    })
 
     for (const purchase of purchases) {
         const totalPriceIDR = purchase.totalPriceIDR
