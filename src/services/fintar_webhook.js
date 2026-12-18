@@ -857,7 +857,8 @@ async function processFintarWebhook(event, client) {
 
         const hwidResult = await processHwidChangeWebhook(
             event,
-            payment
+            payment,
+            client
         )
 
         if (!hwidResult.matched) {
