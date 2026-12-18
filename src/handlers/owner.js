@@ -23,6 +23,7 @@ const mongoose = require('mongoose')
 const { isOwner } = require('../services/access')
 const { setOwnerHwid, removeOwnerHwid } = require('../services/hwid_owner')
 const { logHwidActivity } = require('../services/hwid_logs')
+const { refreshBuyerHwidPanel } = require('../services/hwid_buyer_ui')
 const { getOrCreateUser, addBalance, removeBalance, escapeRegExp } = require('../services/store')
 const {
     listManualReview,
@@ -2850,6 +2851,7 @@ async function confirmOwnerHwidRemove(interaction) {
 
     try {
         const result = await removeOwnerHwid(parsed)
+        await refreshBuyerHwidPanel(interaction.client, interaction.guild?.id)
 
         await logHwidActivity(interaction.client, {
             action: 'REMOVE',
@@ -2910,6 +2912,7 @@ async function submitOwnerHwidModal(interaction, action) {
             newHwid: hwid,
             action,
         })
+        await refreshBuyerHwidPanel(interaction.client, interaction.guild?.id)
 
         await logHwidActivity(interaction.client, {
             action: action.toUpperCase(),
