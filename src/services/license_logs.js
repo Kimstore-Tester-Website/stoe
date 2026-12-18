@@ -26,6 +26,7 @@ function formatChangePrice(details) {
     const action = String(details.action || '').toUpperCase()
     const price = details.changePriceIDR
 
+    if (String(details.status || '').toUpperCase() === 'FAILED') return '-'
     if (action.includes('ADD') || price === 0) return 'Free'
     if (!Number.isSafeInteger(price) || price <= 0) return '-'
 
@@ -61,10 +62,15 @@ async function logLicenseActivity(client, details = {}) {
             `${config.emoji.crown} **License Identity Activity** ${config.emoji.crown}`,
             '',
             `${config.emoji.arrow} Action: **${formatAction(details.action)}**`,
+            `${config.emoji.arrow} Status: **${String(details.status || 'UNKNOWN').toUpperCase()}**`,
             `${config.emoji.arrow} Buyer: **${maskBuyerName(buyer?.discordTag)}**`,
             `${config.emoji.arrow} Product: **${String(details.productId || '-').slice(0, 100)}**`,
             `${config.emoji.arrow} Change price: **${formatChangePrice(details)}**`,
         ]
+
+        if (String(details.status || '').toUpperCase() === 'FAILED' && details.reason) {
+            lines.push(`${config.emoji.arrow} Reason: **${String(details.reason).slice(0, 300)}**`)
+        }
 
         await channel.send({
             content: lines.join('\n'),
