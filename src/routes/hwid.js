@@ -75,6 +75,8 @@ async function verifyHwid(client, productId, rawHwid) {
 }
 
 router.get('/check', limited, async (req, res) => {
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate')
+
     const script = req.query?.script
     const hwid = req.query?.hwid
     const epoch = Number(req.query?.epoch)
