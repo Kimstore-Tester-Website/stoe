@@ -3130,6 +3130,10 @@ async function handleOwnerInteraction(interaction) {
     } catch (err) {
         console.error('[OWNER PANEL] Error:', err)
 
+        if (isSelectMenu) {
+            await resetSelectMessage(interaction)
+        }
+
         const content = `${config.emoji.error} Action failed: ${err.message}`.slice(0, 2000)
 
         if (interaction.deferred) {
