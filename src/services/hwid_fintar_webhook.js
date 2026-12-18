@@ -454,7 +454,7 @@ async function processHwidChangeWebhook(event, payment, client) {
     if (
         terminal.modifiedCount !== 1 &&
         latest.paymentStatus !== 'paid' &&
-        latest.paymentStatus !== expectedStatus
+        !['expired', 'failed'].includes(latest.paymentStatus)
     ) {
         throw new Error('Unable to persist HWID terminal payment state')
     }
@@ -468,6 +468,7 @@ async function processHwidChangeWebhook(event, payment, client) {
         productId: latest.productId,
         hwid: latest.newHwidNormalized,
         paymentMethod: 'QRIS',
+        taxRate: latest.taxRate,
         changePriceIDR: latest.changePriceIDR,
         status: latest.paymentStatus.toUpperCase(),
         })
