@@ -78,6 +78,12 @@ function buildControlPanel(products, statusMessage = '') {
                 description: 'Manage user balances and accounts',
             },
             {
+                label: 'HWID Management',
+                value: 'nav_hwid',
+                emoji: config.emoji.verify,
+                description: 'Search buyers and manage Script Product HWIDs',
+            },
+            {
                 label: 'Send Panels',
                 value: 'nav_panels',
                 emoji: config.emoji.deposit,
@@ -373,6 +379,141 @@ function buildUserPickView(action) {
     }
 }
 
+
+function buildHwidUserSearchView() {
+    const embed = new EmbedBuilder()
+        .setColor(config.colors.info)
+        .setTitle('HWID Management')
+        .setDescription('Select the buyer to manage their Script Product HWID.')
+
+    return {
+        embeds: [embed],
+        components: [
+            new ActionRowBuilder().addComponents(
+                new UserSelectMenuBuilder()
+                    .setCustomId('ctrl_hwid_user')
+                    .setPlaceholder('Search buyer by Discord username or ID')
+                    .setMinValues(1)
+                    .setMaxValues(1)
+            ),
+            buildBackButton('ctrl_back_main', 'Back to Control Panel'),
+        ],
+    }
+}
+
+function buildHwidProductPickView(user, products) {
+    const menu = new StringSelectMenuBuilder()
+        .setCustomId(`ctrl_hwid_product:${user.discordId}`)
+        .setPlaceholder('Select the Script Product')
+        .setMinValues(1)
+        .setMaxValues(1)
+
+    if (products.length > 0) {
+        menu.addOptions(products.slice(0, 25).map(product => ({
+            label: String(product.name).slice(0, 100),
+            value: product.productId,
+            description: `Product ID: ${product.productId}`.slice(0, 100),
+        })))
+    } else {
+        menu.addOptions({
+            label: 'No purchased Script Products found',
+            value: 'hwid_none',
+        })
+        menu.setDisabled(true)
+    }
+
+    const embed = new EmbedBuilder()
+        .setColor(config.colors.info)
+        .setTitle('HWID Management')
+        .setDescription([
+            `Discord ID: **${user.discordId}**`,
+            `Username: **${String(user.discordTag || 'Unknown').slice(0, 80)}**`,
+            '',
+            'Select the Script Product to manage.',
+        ].join('\n'))
+
+    return {
+        embeds: [embed],
+        components: [
+            new ActionRowBuilder().addComponents(menu),
+            buildBackButton('ctrl_hwid_search', 'Back to User Search'),
+        ],
+    }
+}
+
+function buildOwnerHwidDetail(user, product, access, statusMessage = '') {
+    const embed = new EmbedBuilder()
+        .setColor(config.colors.info)
+        .setDescription([
+            statusMessage,
+            '**HWID Management**',
+            `Discord ID: **${user.discordId}**`,
+            `Username: **${String(user.discordTag || 'Unknown').slice(0, 80)}**`,
+            `Product Script: **${product.name}**`,
+            `Current HWID: ${access?.hwidNormalized ? `\`${access.hwidNormalized}\`` : '**Not registered**'}`,
+        ].filter(Boolean).join('\n'))
+
+    const buttons = []
+
+    if (access?.hwidNormalized) {
+        buttons.push(
+            new ButtonBuilder()
+                .setCustomId(`ctrl_hwid_change:${user.discordId}:${product.productId}`)
+                .setLabel('Change HWID')
+                .setStyle(ButtonStyle.Primary),
+            new ButtonBuilder()
+                .setCustomId(`ctrl_hwid_remove:${user.discordId}:${product.productId}`)
+                .setLabel('Remove HWID')
+                .setStyle(ButtonStyle.Danger)
+        )
+    } else {
+        buttons.push(
+            new ButtonBuilder()
+                .setCustomId(`ctrl_hwid_add:${user.discordId}:${product.productId}`)
+                .setLabel('Add HWID')
+                .setStyle(ButtonStyle.Success)
+        )
+    }
+
+    return {
+        embeds: [embed],
+        components: [
+            new ActionRowBuilder().addComponents(buttons),
+            buildBackButton(`ctrl_hwid_userback:${user.discordId}`, 'Back to Script Products'),
+        ],
+    }
+}
+
+function buildHwidRemoveConfirm(discordId, productId, hwid) {
+    const embed = new EmbedBuilder()
+        .setColor(config.colors.warning)
+        .setTitle('Confirm HWID Removal')
+        .setDescription([
+            `Buyer: **${discordId}**`,
+            `Product Script: **${productId}**`,
+            `Current HWID: \`${hwid}\``,
+            '',
+            'This removes the active HWID binding. The buyer lifetime Free Add entitlement will not be restored.',
+            'Confirm this action?',
+        ].join('\n'))
+
+    return {
+        embeds: [embed],
+        components: [
+            new ActionRowBuilder().addComponents(
+                new ButtonBuilder()
+                    .setCustomId(`ctrl_hwid_remove_yes:${discordId}:${productId}`)
+                    .setLabel('Confirm Remove')
+                    .setStyle(ButtonStyle.Danger),
+                new ButtonBuilder()
+                    .setCustomId(`ctrl_hwid_remove_no:${discordId}:${productId}`)
+                    .setLabel('Cancel')
+                    .setStyle(ButtonStyle.Secondary)
+            ),
+        ],
+    }
+}
+
 function buildSendPanelsMenu(categories,activeCategories = new Set(), selectedCategory = null) {
     const embed = new EmbedBuilder()
         .setColor(config.colors.info)
@@ -625,6 +766,10 @@ module.exports = {
     buildProductMenu,
     buildUsersView,
     buildUserPickView,
+    buildHwidUserSearchView,
+    buildHwidProductPickView,
+    buildOwnerHwidDetail,
+    buildHwidRemoveConfirm,
     buildSendPanelsMenu,
     buildProductOverviewText,
     buildProductOverviewView,
