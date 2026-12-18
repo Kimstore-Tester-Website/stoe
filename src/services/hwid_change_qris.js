@@ -18,7 +18,7 @@ const {
     calculateChangePrice,
 } = require('./hwid')
 
-async function createHwidChangeQris(interaction, productId, newHwid) {
+async function createHwidChangeQris(interaction, productId, newHwid, verifiedMember) {
     const discordId = interaction.user.id
     const transactionId = `HWID-${interaction.id}`
 
@@ -33,7 +33,7 @@ async function createHwidChangeQris(interaction, productId, newHwid) {
     const normalizedHwid = normalizeHwid(newHwid)
     const product = await getScriptProduct(productId)
 
-    const member = interaction.member
+    const member = verifiedMember || interaction.member
 
     assertBuyerRole(member, product)
 
