@@ -8,6 +8,7 @@ const {
     HwidError,
     normalizeHwid,
     getBuyerScriptContext,
+    assertNoUnresolvedManualReview,
 } = require('./hwid')
 
 function getDuplicateIndex(error) {
@@ -35,6 +36,8 @@ async function addFreeHwid({
     hwid,
 }) {
     const normalizedHwid = normalizeHwid(hwid)
+
+    await assertNoUnresolvedManualReview(discordId, productId)
 
     const context = await getBuyerScriptContext(
         discordId,
