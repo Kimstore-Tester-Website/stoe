@@ -283,6 +283,20 @@ hwidChangePaymentSchema.index(
     }
 )
 
+
+hwidChangePaymentSchema.index(
+    {
+        paymentMethod: 1,
+        paymentStatus: 1,
+        fintarExpiresAt: 1,
+        fintarTerminalCheckedAt: 1,
+        fintarLastReconciledAt: 1,
+    },
+    {
+        name: 'idx_hwid_qris_reconciliation',
+    }
+)
+
 hwidChangePaymentSchema.pre('save', function (next) {
     this.updatedAt = new Date()
     next()
