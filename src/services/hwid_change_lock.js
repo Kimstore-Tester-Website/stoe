@@ -12,6 +12,7 @@ const {
     getScriptProduct,
     assertBuyerRole,
     calculateChangePrice,
+    assertNoUnresolvedManualReview,
 } = require('./hwid')
 
 async function changeHwidWithLock({
@@ -36,6 +37,7 @@ async function changeHwidWithLock({
     const product = await getScriptProduct(productId)
 
     assertBuyerRole(member, product)
+    await assertNoUnresolvedManualReview(normalizedDiscordId, product.productId)
 
     const access = await ScriptAccess.findOne({
         discordId: normalizedDiscordId,
