@@ -1,11 +1,12 @@
 
 const HwidChangePayment = require('../models/hwid_change_payment')
+const { updateHwidQrisDmStatus } = require('./hwid_qris_dm_status')
 const fintar = require('./fintar')
 const {
     processHwidChangeWebhook,
 } = require('./hwid_fintar_webhook')
 
-async function reconcileExpiredHwidChangeQrisPayment(request) {
+async function reconcileExpiredHwidChangeQrisPayment(request, client) {
     if (
         !request ||
         request.paymentMethod !== 'qris' ||
@@ -94,6 +95,11 @@ async function reconcileExpiredHwidChangeQrisPayment(request) {
             }
         )
 
+        if (released.modifiedCount === 1) {
+            const latest = await HwidChangePayment.findById(request._id)
+            await updateHwidQrisDmStatus(client, latest || request)
+        }
+
         return {
             expired: released.modifiedCount === 1,
             locked: false,
@@ -121,7 +127,8 @@ async function reconcileExpiredHwidChangeQrisPayment(request) {
             feeBearer: transaction.fee_bearer,
             currency: String(transaction.currency).toUpperCase(),
             status,
-        }
+        },
+        client
     )
 
     return {
@@ -131,7 +138,7 @@ async function reconcileExpiredHwidChangeQrisPayment(request) {
     }
 }
 
-async function reconcileExpiredHwidChangeQrisPayments() {
+async function reconcileExpiredHwidChangeQrisPayments(client) {
     const cursor = HwidChangePayment.find({
         paymentMethod: 'qris',
         paymentStatus: {
@@ -156,7 +163,7 @@ async function reconcileExpiredHwidChangeQrisPayments() {
 
         try {
             const result =
-                await reconcileExpiredHwidChangeQrisPayment(request)
+                await reconcileExpiredHwidChangeQrisPayment(request, client)
 
             if (result.paid || result.applied) {
                 paid++
