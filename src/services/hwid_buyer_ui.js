@@ -86,7 +86,7 @@ async function refreshBuyerHwidPanel(client, guildId) {
     }
 }
 
-function buildBuyerManagement(product, access, entitlement) {
+function buildBuyerManagement(product, access, entitlement, activeRequest = null) {
     const currentHwid = access?.hwidNormalized || null
     const lines = [
         '**HWID Management**',
@@ -97,7 +97,39 @@ function buildBuyerManagement(product, access, entitlement) {
 
     const buttons = []
 
-    if (currentHwid) {
+    if (activeRequest) {
+        if (
+            activeRequest.paymentMethod === 'qris' &&
+            activeRequest.paymentStatus === 'pending' &&
+            activeRequest.applicationStatus === 'pending'
+        ) {
+            lines.push(
+                '',
+                `${config.emoji.warning} Your QRIS HWID Change request is still pending.`,
+                `${config.emoji.arrow} Order ID: \`${activeRequest.transactionId}\``,
+                'Resume the same payment request to retry safely. Do not create or pay a second request.'
+            )
+
+            buttons.push(
+                new ButtonBuilder()
+                    .setCustomId(`hwid_buyer_resume_qris_${product.productId}`)
+                    .setLabel('Resume QRIS Request')
+                    .setStyle(ButtonStyle.Primary)
+            )
+        } else if (activeRequest.applicationStatus === 'manual_review') {
+            lines.push(
+                '',
+                `${config.emoji.warning} Your previous HWID Change requires Owner review.`,
+                'No new HWID Change can be started until the Store Owner resolves it.'
+            )
+        } else {
+            lines.push(
+                '',
+                `${config.emoji.warning} An HWID Change request is already being processed.`,
+                `${config.emoji.arrow} Order ID: \`${activeRequest.transactionId}\``
+            )
+        }
+    } else if (currentHwid) {
         buttons.push(
             new ButtonBuilder()
                 .setCustomId(`hwid_buyer_change_lock_${product.productId}`)
