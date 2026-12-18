@@ -10,6 +10,7 @@ const config = require('../config')
 const Product = require('../models/product')
 const ScriptAccess = require('../models/script_access')
 const HwidEntitlement = require('../models/hwid_entitlement')
+const HwidChangePayment = require('../models/hwid_change_payment')
 
 const {
     getScriptProduct,
@@ -66,14 +67,28 @@ async function openBuyerProduct(interaction) {
         hwidNormalized: { $type: 'string' },
     }).lean()
 
-    const entitlement = await HwidEntitlement.findOne({
-        discordId: interaction.user.id,
-    }).lean()
+    const [entitlement, activeRequest] = await Promise.all([
+        HwidEntitlement.findOne({
+            discordId: interaction.user.id,
+        }).lean(),
+        HwidChangePayment.findOne({
+            discordId: interaction.user.id,
+            productId: product.productId,
+            $or: [
+                { activeRequestKey: { $type: 'string' } },
+                {
+                    applicationStatus: 'manual_review',
+                    manualReviewResolvedAt: null,
+                    paymentStatus: { $in: ['pending', 'paid', 'expired', 'failed'] },
+                },
+            ],
+        }).sort({ createdAt: -1 }).lean(),
+    ])
 
     await interaction.message.edit(await buildBuyerPanelPayload())
 
     return interaction.reply({
-        ...buildBuyerManagement(product, access, entitlement),
+        ...buildBuyerManagement(product, access, entitlement, activeRequest),
         flags: MessageFlags.Ephemeral,
     })
 }
@@ -269,6 +284,67 @@ async function submitBuyerHwidModal(interaction) {
     }
 }
 
+
+async function resumeBuyerQris(interaction, productId) {
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral })
+
+    try {
+        const member = await getMember(interaction)
+        const product = await getScriptProduct(productId)
+        assertBuyerRole(member, product)
+
+        const request = await HwidChangePayment.findOne({
+            discordId: interaction.user.id,
+            productId: product.productId,
+            paymentMethod: 'qris',
+            paymentStatus: 'pending',
+            applicationStatus: 'pending',
+            activeRequestKey: { $type: 'string' },
+        }).sort({ createdAt: -1 })
+
+        if (!request) {
+            return interaction.editReply(
+                `${config.emoji.warning} There is no resumable QRIS request. Refresh the Buyer Control Panel.`
+            )
+        }
+
+        const result = await createHwidChangeQris(
+            interaction,
+            product.productId,
+            request.newHwidNormalized,
+            member
+        )
+
+        if (result.error) {
+            const errors = {
+                fintar_create_failed: 'Fintar could not confirm the original request yet. You can safely use Resume QRIS again later.',
+                fintar_invalid_response: 'The provider response requires Owner review. Do not create another payment.',
+                qris_expired: 'The QRIS session has expired. Wait for payment reconciliation before starting another request.',
+                payment_state_changed: 'The payment state changed. Refresh the panel and contact the Store Owner if needed.',
+                active_payment_exists: 'Another HWID payment is active. Do not create a second payment.',
+            }
+
+            return interaction.editReply(
+                `${config.emoji.warning} ${errors[result.error] || 'The QRIS request could not be resumed. Contact the Store Owner.'}`
+            )
+        }
+
+        if (!result.dmSent) {
+            return interaction.editReply(
+                `${config.emoji.warning} The request is still active, but the DM could not be confirmed. Check your DMs before retrying. Order ID: \`${result.request.transactionId}\``
+            )
+        }
+
+        return interaction.editReply(
+            `${config.emoji.success} Your original QRIS request is ready. Check your Discord DMs. No second payment request was created.`
+        )
+    } catch (error) {
+        return interaction.editReply(
+            `${config.emoji.error} ${errorMessage(error)}`
+        )
+    }
+}
+
 async function handleHwidInteraction(interaction) {
     try {
         if (interaction.isStringSelectMenu() && interaction.customId === 'hwid_buyer_product') {
@@ -297,6 +373,13 @@ async function handleHwidInteraction(interaction) {
                     interaction,
                     'qris',
                     productIdFrom(interaction.customId, 'hwid_buyer_change_qris_')
+                )
+            }
+
+            if (interaction.customId.startsWith('hwid_buyer_resume_qris_')) {
+                return resumeBuyerQris(
+                    interaction,
+                    productIdFrom(interaction.customId, 'hwid_buyer_resume_qris_')
                 )
             }
         }
