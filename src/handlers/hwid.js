@@ -23,6 +23,7 @@ const { logHwidActivity } = require('../services/hwid_logs')
 const {
     buildBuyerManagement,
     buildBuyerPanelPayload,
+    refreshBuyerHwidPanel,
 } = require('../services/hwid_buyer_ui')
 
 function productIdFrom(customId, prefix) {
@@ -145,6 +146,8 @@ async function submitBuyerHwidModal(interaction) {
                 hwid,
             })
 
+            await refreshBuyerHwidPanel(interaction.client, interaction.guild?.id)
+
             await logHwidActivity(interaction.client, {
                 action: 'ADD',
                 actorType: 'Buyer',
@@ -169,6 +172,8 @@ async function submitBuyerHwidModal(interaction) {
                 newHwid: hwid,
                 interactionId: interaction.id,
             })
+
+            await refreshBuyerHwidPanel(interaction.client, interaction.guild?.id)
 
             await logHwidActivity(interaction.client, {
                 action: 'CHANGE',
