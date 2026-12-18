@@ -118,17 +118,34 @@ async function processPaidHwidChange(request, client) {
                 throw new Error('HWID payment record disappeared')
             }
 
-            if (
+            const activeRequestKey =
+                `${current.discordId}:${current.productId}`
+
+            const newerActiveRequest = await HwidChangePayment.findOne({
+                _id: { $ne: current._id },
+                discordId: current.discordId,
+                productId: current.productId,
+                activeRequestKey,
+                paymentStatus: 'pending',
+                applicationStatus: 'pending',
+            }).session(session)
+
+            const ownerResolvedLatePayment =
                 ['manual_review', 'failed'].includes(current.applicationStatus) &&
-                current.manualReviewResolvedAt &&
+                Boolean(current.manualReviewResolvedAt) &&
                 ['pending', 'expired', 'failed'].includes(current.paymentStatus)
-            ) {
+
+            const latePaymentWithNewerRequest =
+                ['expired', 'failed'].includes(current.paymentStatus) &&
+                Boolean(newerActiveRequest)
+
+            if (ownerResolvedLatePayment || latePaymentWithNewerRequest) {
                 const reopened = await HwidChangePayment.updateOne(
                     {
                         _id: current._id,
-                        paymentStatus: { $in: ['pending', 'expired', 'failed'] },
-                        applicationStatus: 'manual_review',
-                        manualReviewResolvedAt: { $ne: null },
+                        paymentStatus: current.paymentStatus,
+                        applicationStatus: current.applicationStatus,
+                        manualReviewResolvedAt: current.manualReviewResolvedAt || null,
                     },
                     {
                         $set: {
@@ -138,7 +155,7 @@ async function processPaidHwidChange(request, client) {
                             manualReviewResolvedAt: null,
                             manualReviewResolvedBy: null,
                             manualReviewResolution: null,
-                            lastError: 'Fintar confirmed payment after Owner had resolved the earlier manual review. Owner review is required again.',
+                            lastError: 'Fintar confirmed a late payment while the HWID request had already been closed or superseded. Owner review is required.',
                             updatedAt: now,
                         },
                     },
@@ -146,36 +163,40 @@ async function processPaidHwidChange(request, client) {
                 )
 
                 if (reopened.modifiedCount === 1) {
-                    const displaced = await HwidChangePayment.findOneAndUpdate(
-                        {
-                            _id: { $ne: current._id },
-                            discordId: current.discordId,
-                            productId: current.productId,
-                            activeRequestKey: `${current.discordId}:${current.productId}`,
-                            paymentStatus: 'pending',
-                            applicationStatus: 'pending',
-                        },
-                        {
-                            $set: {
-                                applicationStatus: 'manual_review',
-                                activeRequestKey: null,
-                                manualReviewResolvedAt: null,
-                                manualReviewResolvedBy: null,
-                                manualReviewResolution: null,
-                                lastError: 'An earlier QRIS payment was confirmed after Owner review. This newer request is paused for Owner review.',
-                                updatedAt: now,
+                    let displaced = null
+
+                    if (newerActiveRequest) {
+                        displaced = await HwidChangePayment.findOneAndUpdate(
+                            {
+                                _id: newerActiveRequest._id,
+                                activeRequestKey,
+                                paymentStatus: 'pending',
+                                applicationStatus: 'pending',
                             },
-                        },
-                        {
-                            new: true,
-                            session,
-                        }
-                    )
+                            {
+                                $set: {
+                                    applicationStatus: 'manual_review',
+                                    activeRequestKey: null,
+                                    manualReviewResolvedAt: null,
+                                    manualReviewResolvedBy: null,
+                                    manualReviewResolution: null,
+                                    lastError: 'An earlier QRIS payment was confirmed late. This newer request is paused for Owner review.',
+                                    updatedAt: now,
+                                },
+                            },
+                            {
+                                new: true,
+                                session,
+                            }
+                        )
+                    }
 
                     outcome = {
                         paid: true,
                         manualReview: true,
-                        reason: 'late_payment_after_owner_resolution',
+                        reason: ownerResolvedLatePayment
+                            ? 'late_payment_after_owner_resolution'
+                            : 'late_payment_with_newer_request',
                         displacedRequestId: displaced?._id || null,
                     }
                     return
