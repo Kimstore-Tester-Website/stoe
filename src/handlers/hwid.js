@@ -223,23 +223,6 @@ async function submitBuyerHwidModal(interaction) {
         )
 
         if (result.error) {
-            await logHwidActivity(interaction.client, {
-                action: 'CHANGE REQUEST',
-                actorType: 'Buyer',
-                actorId: interaction.user.id,
-                discordId: interaction.user.id,
-                productId: product.productId,
-                hwid,
-                paymentMethod: 'QRIS',
-                taxRate: 0.3,
-                status: result.error === 'fintar_create_failed'
-                    ? 'UNCERTAIN'
-                    : result.error === 'fintar_invalid_response'
-                        ? 'MANUAL REVIEW'
-                        : 'FAILED',
-                reason: result.error,
-            })
-
             const errors = {
                 qris_not_configured: 'QRIS Live is not configured. Contact the Store Owner.',
                 hwid_not_registered: 'No active HWID is registered for this Script Product.',
@@ -260,19 +243,6 @@ async function submitBuyerHwidModal(interaction) {
             )
         }
 
-        await logHwidActivity(interaction.client, {
-            action: 'CHANGE REQUEST',
-            actorType: 'Buyer',
-            actorId: interaction.user.id,
-            discordId: interaction.user.id,
-            productId: product.productId,
-            hwid,
-            paymentMethod: 'QRIS',
-            taxRate: 0.3,
-            changePriceIDR: result.request?.changePriceIDR,
-            status: result.dmSent ? 'PENDING' : 'PENDING DM UNCONFIRMED',
-        })
-
         if (!result.dmSent) {
             return interaction.editReply(
                 `${config.emoji.warning} QRIS request was created, but the payment DM could not be confirmed. Check your DMs before trying again. Order ID: \`${result.request.transactionId}\``
@@ -283,19 +253,6 @@ async function submitBuyerHwidModal(interaction) {
             `${config.emoji.success} QRIS payment created. Check your Discord DMs for the QR code and payment instructions. Your current HWID remains active until payment is verified.`
         )
     } catch (error) {
-        await logHwidActivity(interaction.client, {
-            action: kind === 'add' ? 'ADD' : 'CHANGE REQUEST',
-            actorType: 'Buyer',
-            actorId: interaction.user.id,
-            discordId: interaction.user.id,
-            productId,
-            hwid,
-            paymentMethod: kind === 'add' ? 'FREE' : kind === 'lock' ? 'LOCK' : 'QRIS',
-            taxRate: kind === 'add' ? 0 : 0.3,
-            status: 'FAILED',
-            reason: error.message,
-        })
-
         return interaction.editReply(
             `${config.emoji.error} ${errorMessage(error)}`
         )
@@ -334,26 +291,6 @@ async function resumeBuyerQris(interaction, productId) {
         )
 
         if (result.error) {
-            await logHwidActivity(interaction.client, {
-                action: 'CHANGE REQUEST RESUME',
-                actorType: 'Buyer',
-                actorId: interaction.user.id,
-                discordId: interaction.user.id,
-                productId: product.productId,
-                hwid: request.newHwidNormalized,
-                paymentMethod: 'QRIS',
-                taxRate: request.taxRate,
-                changePriceIDR: request.changePriceIDR,
-                status: result.error === 'fintar_create_failed'
-                    ? 'UNCERTAIN'
-                    : result.error === 'fintar_invalid_response'
-                        ? 'MANUAL REVIEW'
-                        : result.error === 'qris_expired'
-                            ? 'EXPIRED PENDING RECONCILIATION'
-                            : 'FAILED',
-                reason: result.error,
-            })
-
             const errors = {
                 fintar_create_failed: 'Fintar could not confirm the original request yet. You can safely use Resume QRIS again later.',
                 fintar_invalid_response: 'The provider response requires Owner review. Do not create another payment.',
