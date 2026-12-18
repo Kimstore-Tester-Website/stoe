@@ -305,7 +305,8 @@ async function processHwidChangeWebhook(event, payment, client) {
 
     if (
         payment.status &&
-        payment.status !== expectedStatus
+        payment.status !== expectedStatus &&
+        !(expectedStatus === 'expired' && payment.status === 'canceled')
     ) {
         throw new Error(
             `Unexpected HWID ${event.type} payment status: ${payment.status}`
