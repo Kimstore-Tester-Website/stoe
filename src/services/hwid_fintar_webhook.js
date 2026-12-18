@@ -383,7 +383,7 @@ async function processHwidChangeWebhook(event, payment, client) {
         {
             _id: request._id,
             paymentStatus: 'pending',
-            applicationStatus: 'pending',
+            applicationStatus: { $in: ['pending', 'manual_review'] },
         },
         {
             $set: {
