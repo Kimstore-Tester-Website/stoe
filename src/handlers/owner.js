@@ -2853,7 +2853,14 @@ async function confirmOwnerHwidRemove(interaction) {
 
     try {
         const result = await removeOwnerHwid({ ...parsed, actorId: interaction.user.id })
-        const reviewed = await HwidChangePayment.findOne({ discordId: parsed.discordId, productId: parsed.productId, paymentStatus: 'paid', applicationStatus: 'manual_review' }).sort({ createdAt: -1 })
+        const reviewed = await HwidChangePayment.findOne({
+            discordId: parsed.discordId,
+            productId: parsed.productId,
+            paymentMethod: 'qris',
+            manualReviewResolvedAt: { $ne: null },
+            qrisDmChannelId: { $type: 'string' },
+            qrisDmMessageId: { $type: 'string' },
+        }).sort({ createdAt: -1 })
         if (reviewed) await updateHwidQrisDmStatus(interaction.client, reviewed)
         await refreshBuyerHwidPanel(interaction.client, interaction.guild?.id)
 
@@ -2919,7 +2926,14 @@ async function submitOwnerHwidModal(interaction, action) {
             action,
             actorId: interaction.user.id,
         })
-        const reviewed = await HwidChangePayment.findOne({ discordId: parsed.discordId, productId: parsed.productId, paymentStatus: 'paid', applicationStatus: 'manual_review' }).sort({ createdAt: -1 })
+        const reviewed = await HwidChangePayment.findOne({
+            discordId: parsed.discordId,
+            productId: parsed.productId,
+            paymentMethod: 'qris',
+            manualReviewResolvedAt: { $ne: null },
+            qrisDmChannelId: { $type: 'string' },
+            qrisDmMessageId: { $type: 'string' },
+        }).sort({ createdAt: -1 })
         if (reviewed) await updateHwidQrisDmStatus(interaction.client, reviewed)
         await refreshBuyerHwidPanel(interaction.client, interaction.guild?.id)
 
