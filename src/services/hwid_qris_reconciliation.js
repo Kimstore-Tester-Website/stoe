@@ -93,8 +93,7 @@ async function reconcileExpiredHwidChangeQrisPayment(request, client) {
             {
                 _id: request._id,
                 paymentStatus: { $in: ['pending', 'expired', 'failed'] },
-                applicationStatus: { $nin: ['applied', 'manual_review'] },
-                activeRequestKey: { $type: 'string' },
+                applicationStatus: { $in: ['pending', 'manual_review'] },
             },
             {
                 $set: {
