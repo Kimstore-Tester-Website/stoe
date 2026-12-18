@@ -201,4 +201,5 @@ async function updateHwidQrisDmStatus(client, request) {
 
 module.exports = {
     updateHwidQrisDmStatus,
+    resolveHwidQrisStatus,
 }
