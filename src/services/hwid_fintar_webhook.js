@@ -366,7 +366,8 @@ async function processHwidChangeWebhook(event, payment, client) {
     }
 
     await updateHwidQrisDmStatus(client, latest)
-    await logHwidActivity(client, {
+    if (terminal.modifiedCount === 1) {
+        await logHwidActivity(client, {
         action: latest.paymentStatus === 'expired' ? 'PAYMENT EXPIRED' : 'PAYMENT FAILED',
         actorType: 'System',
         discordId: latest.discordId,
@@ -375,7 +376,8 @@ async function processHwidChangeWebhook(event, payment, client) {
         paymentMethod: 'QRIS',
         changePriceIDR: latest.changePriceIDR,
         status: latest.paymentStatus.toUpperCase(),
-    })
+        })
+    }
 
     return {
         matched: true,
