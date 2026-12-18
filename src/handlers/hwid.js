@@ -23,6 +23,7 @@ const { changeHwidWithLock } = require('../services/hwid_change_lock')
 const { createHwidChangeQris } = require('../services/hwid_change_qris')
 const { resetSelectMessage } = require('../services/interaction')
 const { logHwidActivity } = require('../services/hwid_logs')
+const { formatIDR } = require('../services/currency')
 const {
     buildBuyerManagement,
     buildBuyerPanelPayload,
@@ -250,7 +251,7 @@ async function submitBuyerHwidModal(interaction) {
         }
 
         return interaction.editReply(
-            `${config.emoji.success} QRIS payment created. Check your Discord DMs for the QR code and payment instructions. Your current HWID remains active until payment is verified.`
+            `${config.emoji.success} QRIS payment created. ${config.emoji.arrow} Total payment: **${formatIDR(result.request.fintarBuyerAmountIDR)}** (including QRIS fee). Check your Discord DMs for the QR code. Your current HWID remains active until payment is verified.`
         )
     } catch (error) {
         return interaction.editReply(
