@@ -161,6 +161,7 @@ async function submitBuyerHwidModal(interaction) {
                 productId: product.productId,
                 hwid,
                 paymentMethod: 'FREE',
+                taxRate: 0,
                 status: 'SUCCESS',
             })
 
@@ -188,6 +189,7 @@ async function submitBuyerHwidModal(interaction) {
                 productId: product.productId,
                 hwid,
                 paymentMethod: 'LOCK',
+                taxRate: 0.3,
                 changePriceIDR: result.changePriceIDR,
                 status: 'SUCCESS',
             })
@@ -212,6 +214,7 @@ async function submitBuyerHwidModal(interaction) {
                 productId: product.productId,
                 hwid,
                 paymentMethod: 'QRIS',
+                taxRate: 0.3,
                 status: 'FAILED',
                 reason: result.error,
             })
@@ -254,6 +257,7 @@ async function submitBuyerHwidModal(interaction) {
             productId,
             hwid,
             paymentMethod: kind === 'add' ? 'FREE' : kind === 'lock' ? 'LOCK' : 'QRIS',
+            taxRate: kind === 'add' ? 0 : 0.3,
             status: 'FAILED',
             reason: error.message,
         })
