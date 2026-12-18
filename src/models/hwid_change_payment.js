@@ -182,6 +182,11 @@ const hwidChangePaymentSchema = new mongoose.Schema({
         maxlength: 1000,
     },
 
+    qrisDmLastStatus: {
+        type: String,
+        default: null,
+    },
+
     balanceTransactionId: {
         type: String,
         default: null,
