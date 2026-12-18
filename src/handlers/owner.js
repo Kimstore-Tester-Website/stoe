@@ -2938,6 +2938,7 @@ async function submitOwnerHwidModal(interaction, action) {
             productId: parsed.productId,
             hwid,
             paymentMethod: 'OWNER',
+            taxRate: 0,
             status: 'SUCCESS',
         })
 
@@ -2958,6 +2959,7 @@ async function submitOwnerHwidModal(interaction, action) {
             productId: parsed.productId,
             hwid,
             paymentMethod: 'OWNER',
+            taxRate: 0,
             status: 'FAILED',
             reason: error.message,
         })
