@@ -5,6 +5,7 @@ const ScriptAccess = require('../models/script_access')
 const HwidChangePayment = require('../models/hwid_change_payment')
 const { updateHwidQrisDmStatus } = require('./hwid_qris_dm_status')
 const { logHwidActivity } = require('./hwid_logs')
+const { refreshBuyerHwidPanel } = require('./hwid_buyer_ui')
 
 function validateHwidPayment(request, payment) {
     if (!request) {
@@ -286,6 +287,10 @@ async function processHwidChangeWebhook(event, payment, client) {
         const result = await processPaidHwidChange(request)
         const latest = await HwidChangePayment.findById(request._id)
         await updateHwidQrisDmStatus(client, latest || request)
+        if (result.applied) {
+            const guildId = client?.guilds?.cache?.first()?.id
+            await refreshBuyerHwidPanel(client, guildId)
+        }
         await logHwidActivity(client, {
             action: 'CHANGE',
             actorType: 'System',
