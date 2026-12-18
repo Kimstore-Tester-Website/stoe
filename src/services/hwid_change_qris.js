@@ -241,6 +241,17 @@ async function createHwidChangeQris(interaction, productId, newHwid, verifiedMem
             Number.isFinite(new Date(transaction.expires_at).getTime())
 
         if (!validResponse) {
+            const hasTransactionId =
+                typeof transaction?.id === 'string' &&
+                transaction.id.length > 0
+
+            const providerExpiry = transaction?.expires_at &&
+                Number.isFinite(new Date(transaction.expires_at).getTime())
+                    ? new Date(transaction.expires_at)
+                    : hasTransactionId
+                        ? new Date(Date.now() + 3 * 60 * 1000)
+                        : null
+
             await HwidChangePayment.updateOne(
                 {
                     _id: request._id,
@@ -249,11 +260,22 @@ async function createHwidChangeQris(interaction, productId, newHwid, verifiedMem
                 },
                 {
                     $set: {
-                        ...(typeof transaction?.id === 'string'
+                        applicationStatus: 'manual_review',
+                        ...(hasTransactionId
                             ? { fintarTransactionId: transaction.id }
                             : {}),
+                        ...(providerExpiry
+                            ? { fintarExpiresAt: providerExpiry }
+                            : {}),
+                        ...(Number.isSafeInteger(Number(transaction?.amount))
+                            ? { fintarBuyerAmountIDR: Number(transaction.amount) }
+                            : {}),
+                        ...(Number.isSafeInteger(Number(transaction?.fee))
+                            ? { fintarFeeIDR: Number(transaction.fee) }
+                            : {}),
                         lastError:
-                            'Fintar response failed QRIS/live/customer-fee/amount validation. Do not create another payment request.',
+                            'Fintar response failed QRIS/live/customer-fee/amount validation. Owner review is required before another HWID payment can be created.',
+                        updatedAt: new Date(),
                     },
                 }
             )
