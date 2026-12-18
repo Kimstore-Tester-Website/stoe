@@ -3,7 +3,11 @@ const path = require('path')
 const config = require('../config')
 const settings = require('./settings')
 const qris = require('./qris')
-const { formatIDR, buyerPriceText, formatProductPrice } = require('./currency')
+const {
+    formatIDR,
+    buyerPriceText,
+    formatScriptPriceText,
+} = require('./currency')
 const spacerFile = new AttachmentBuilder(
     path.join(__dirname, '..', '..', 'assets', 'spacer.png'),
     { name: 'spacer.png' }
@@ -88,7 +92,7 @@ function buildProductListPanel(products) {
         let detail
     
         if (product.isScript) {
-            const priceText = formatProductPrice(product.priceIDR, rate)
+            const priceText = formatScriptPriceText(product.priceIDR, rate)
             detail = `Code: ${product.productId} | Price: ${priceText}`
         } else {
             detail = `Code: ${product.productId} | Stock: ${product.stock.length}`

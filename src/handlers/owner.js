@@ -34,7 +34,7 @@ const {
     addReviewNote,
 } = require('../services/purchase_recovery')
 const settings = require('../services/settings')
-const { parseCurrencyToWL, formatCurrency, formatIDR, formatProductPrice } = require('../services/currency')
+const { parseCurrencyToWL, formatCurrency, formatIDR, formatProductPrice, formatScriptPriceText } = require('../services/currency')
 const { logRestock, sendBackupDM, logDeposit } = require('../services/logs')
 const qrisService = require('../services/qris')
 const { startPanelRefresh } = require('../services/panel_refresh')
@@ -132,12 +132,20 @@ function productUpdatePayload(product, statusMessage) {
     }
 }
 
+function formatOwnerProductPrice(product, priceIDR = product.priceIDR) {
+    const rate = settings.getSync('gtid_buy_rate_dl', 0)
+
+    return product.isScript
+        ? formatScriptPriceText(priceIDR, rate)
+        : formatProductPrice(priceIDR, rate)
+}
+
 function buildScriptProductStatus(product, successMessage) {
     const statusMessage = [
         successMessage,
         `${config.emoji.arrow} Type: **Script Product**`,
         `${config.emoji.arrow} Product ID: **${product.productId}**`,
-        `${config.emoji.arrow} Product Price: **${formatProductPrice(product.priceIDR, settings.getSync('gtid_buy_rate_dl', 0))}**`,
+        `${config.emoji.arrow} Product Price: **${formatOwnerProductPrice(product)}**`,
         `${config.emoji.arrow} Category: **${product.category}**`,
         `${config.emoji.arrow} Channel: ${product.scriptChannelId ? `<#${product.scriptChannelId}>` : '**Not set**'}`,
         `${config.emoji.arrow} Role: ${product.buyerRoleIds.length > 0 ? product.buyerRoleIds.map(id => `<@&${id}>`).join(', ') : '**Not set**'}`,
@@ -192,15 +200,24 @@ async function refreshControlPanel(client, guildId) {
     }
 }
 
+function stripModalEmoji(value) {
+    return String(value ?? '')
+        .replace(/<a?:[A-Za-z0-9_]+:\d+>/g, '')
+        .replace(/\p{Extended_Pictographic}(?:\uFE0F|\uFE0E)?/gu, '')
+        .replace(/[\u200D\uFE0E\uFE0F]/g, '')
+        .replace(/\s{2,}/g, ' ')
+        .trim()
+}
+
 function textInput(customId, label, style, options = {}) {
     const input = new TextInputBuilder()
         .setCustomId(customId)
-        .setLabel(label.slice(0, 45))
+        .setLabel(stripModalEmoji(label).slice(0, 45))
         .setStyle(style)
         .setRequired(options.required !== false)
 
     if (options.placeholder) {
-        input.setPlaceholder(String(options.placeholder).slice(0, 100))
+        input.setPlaceholder(stripModalEmoji(options.placeholder).slice(0, 100))
     }
 
     if (options.maxLength) {
@@ -213,7 +230,7 @@ function textInput(customId, label, style, options = {}) {
 function showModal(interaction, customId, title, inputs) {
     const modal = new ModalBuilder()
         .setCustomId(customId)
-        .setTitle(title.slice(0, 45))
+        .setTitle(stripModalEmoji(title).slice(0, 45))
 
     for (const input of inputs) {
         modal.addComponents(
@@ -692,13 +709,6 @@ async function openCreateModal(interaction) {
         embeds: [],
         components: [
             new ActionRowBuilder().addComponents(menu),
-            new ActionRowBuilder().addComponents(
-                new ButtonBuilder()
-                    .setCustomId('ctrl_back_main')
-                    .setLabel('Main Menu')
-                    .setEmoji(`${config.emoji.back}`)
-                    .setStyle(ButtonStyle.Secondary)
-            ),
         ],
     })
 }
@@ -709,11 +719,11 @@ async function openCreateFormModal(interaction, productType) {
     return showModal(
         interaction,
         `ctrl_m_create_${productType}`,
-        isScript ? 'Create Script Product' : 'Create Normal Product',
+        isScript ? `${config.emoji.blue_crown} Create Script Product` : `${config.emoji.cart} Create Normal Product`,
         [
             textInput(
                 'product_id',
-                'Product ID (unique)',
+                `${config.emoji.stock} Product ID (Unique)`,
                 TextInputStyle.Short,
                 {
                     placeholder: 'acc-buah-30',
@@ -722,7 +732,7 @@ async function openCreateFormModal(interaction, productType) {
             ),
             textInput(
                 'product_name',
-                'Product name',
+                `${config.emoji.cart} Product Name`,
                 TextInputStyle.Short,
                 {
                     placeholder: 'Surat Bypass Regist',
@@ -731,7 +741,7 @@ async function openCreateFormModal(interaction, productType) {
             ),
             textInput(
                 'product_price',
-                'Product Price (IDR)',
+                `${config.emoji.coin} Product Price (IDR)`,
                 TextInputStyle.Short,
                 {
                     placeholder: '50000',
@@ -740,7 +750,7 @@ async function openCreateFormModal(interaction, productType) {
             ),
             textInput(
                 'product_category',
-                'Category (optional)',
+                `${config.emoji.blue_crown} Category (Optional)`,
                 TextInputStyle.Short,
                 {
                     required: false,
@@ -844,7 +854,7 @@ async function submitCreate(interaction) {
         `${config.emoji.success} Product **${product.name}** created successfully!`,
         `${config.emoji.arrow} Type: **${product.isScript ? 'Script Product' : 'Normal Product'}**`,
         `${config.emoji.arrow} Product ID: **${product.productId}**`,
-        `${config.emoji.arrow} Price: **${formatProductPrice(product.priceIDR, settings.getSync('gtid_buy_rate_dl', 0))}**`,
+        `${config.emoji.arrow} Price: **${formatOwnerProductPrice(product)}**`,
         `${config.emoji.arrow} Category: **${product.category}**`,
     ].join('\n')
 
@@ -1207,7 +1217,7 @@ async function submitProductFiat(interaction) {
     return interaction.editReply(
         productMenuPayload(
             product,
-            `${config.emoji.success} Product price updated from **${formatProductPrice(oldPrice, settings.getSync('gtid_buy_rate_dl', 0))}** to **${formatProductPrice(newPrice, settings.getSync('gtid_buy_rate_dl', 0))}**.`
+            `${config.emoji.success} Product price updated from **${formatOwnerProductPrice(product, oldPrice)}** to **${formatOwnerProductPrice(product, newPrice)}**.`
         )
     )
 }
@@ -1720,16 +1730,17 @@ async function openSendStockModal(interaction, productId) {
                 'Buyer Discord ID or mention',
                 TextInputStyle.Short,
                 {
-                    placeholder: '123456789012345678',
+                    placeholder: '1234567890',
                     maxLength: 32,
                 }
             ),
             textInput(
                 'amount',
-                'Amount of items to send',
+                'Amount to send (leave empty for ALL stock)',
                 TextInputStyle.Short,
                 {
-                    placeholder: '1',
+                    required: false,
+                    placeholder: 'Leave empty to send ALL stock',
                     maxLength: 4,
                 }
             ),
@@ -1757,17 +1768,21 @@ async function submitSendStock(interaction) {
 
     const amountRaw = interaction.fields
         .getTextInputValue('amount')
-        .trim()
+        .trim() 
 
-    const amount = Number.parseInt(amountRaw, 10)
+    const wantsAll = amountRaw === ''
+    const requestedAmount = Number.parseInt(amountRaw, 10)  
 
     if (
-        !/^\d+$/.test(amountRaw) ||
-        !Number.isSafeInteger(amount) ||
-        amount < 1
+        !wantsAll &&
+        (
+            !/^\d+$/.test(amountRaw) ||
+            !Number.isSafeInteger(requestedAmount) ||
+            requestedAmount < 1
+        )
     ) {
         return interaction.editReply({
-            content: `${config.emoji.error} Amount must be a number and at least 1.`,
+            content: `${config.emoji.error} Amount must be a positive number, or leave empty to send ALL stock.`,
         })
     }
 
@@ -1784,6 +1799,7 @@ async function submitSendStock(interaction) {
     const session = await Product.db.startSession()
 
     let items = []
+    let amount = 0
     let productInfo = null
 
     try {
@@ -1797,11 +1813,19 @@ async function submitSendStock(interaction) {
                 throw new Error('PRODUCT_NOT_FOUND')
             }
 
+            if (!product.stock.length) {
+                throw new Error('NO_STOCK')
+            }           
+
+            amount = wantsAll
+                ? product.stock.length
+                : requestedAmount           
+
             if (product.stock.length < amount) {
                 throw new Error('NOT_ENOUGH_STOCK')
-            }
+            }           
 
-            items = product.stock.slice(0, amount)
+            items = product.stock.slice(0, amount)          
 
             const remainingStock = product.stock.slice(amount)
 
@@ -1837,6 +1861,12 @@ async function submitSendStock(interaction) {
         if (err.message === 'PRODUCT_NOT_FOUND') {
             return interaction.editReply({
                 content: `${config.emoji.error} Product not found or is no longer an Item Product.`,
+            })
+        }
+
+        if (err.message === 'NO_STOCK') {
+            return interaction.editReply({
+                content: `${config.emoji.warning} This product has no stock.`,
             })
         }
 
@@ -1934,7 +1964,7 @@ async function submitSendStock(interaction) {
         if (!restored) {
             const warning = [
                 `${config.emoji.error} Buyer DM failed.`,
-                `${config.emoji.warning} **IMPORTANT: The reserved stock could not be confirmed as restored.**`,
+                `${config.emoji.warning} **Important: The reserved stock could not be confirmed as restored.**`,
                 `Product: **${productInfo.name}**`,
                 `Quantity: **${amount}**`,
                 `Please check the inventory and logs immediately.`,
@@ -2386,13 +2416,6 @@ async function submitBalanceRemove(interaction) {
     })
 }
 
-async function backToMain(interaction) {
-    return interaction.update({
-        content: '',
-        ...await controlPayload(),
-    })
-}
-
 async function backToProducts(interaction) {
     const products = await Product.find({})
 
@@ -2766,7 +2789,9 @@ async function openOwnerHwidModal(interaction, action) {
         })
     }
 
-    const title = action === 'add' ? 'Add Buyer HWID' : 'Change Buyer HWID'
+    const title = action === 'add'
+        ? `${config.emoji.success} Add Buyer HWID`
+        : `${config.emoji.verify} Change Buyer HWID`
 
     return showModal(
         interaction,
@@ -2775,7 +2800,7 @@ async function openOwnerHwidModal(interaction, action) {
         [
             textInput(
                 'hwid_value',
-                action === 'add' ? 'New HWID' : 'Replacement HWID',
+                action === 'add' ? `${config.emoji.success} New HWID` : `${config.emoji.verify} Replacement HWID`,
                 TextInputStyle.Short,
                 { placeholder: 'Enter HWID', maxLength: 256 }
             ),
@@ -2955,7 +2980,7 @@ async function submitOwnerHwidModal(interaction, action) {
                 interaction,
                 parsed.discordId,
                 parsed.productId,
-                `HWID ${action} completed successfully.`
+                `${config.emoji.success} HWID ${action} completed successfully.`
             )
         )
     } catch (error) {
@@ -2982,7 +3007,6 @@ async function submitOwnerHwidModal(interaction, action) {
 
 const EXACT_BUTTONS = {
     ctrl_refresh: refreshPanel,
-    ctrl_back_main: backToMain,
     ctrl_back_products: backToProducts,
     ctrl_back_users: backToUsers,
     ctrl_back_recovery: backToRecovery,
@@ -3152,4 +3176,5 @@ async function handleOwnerInteraction(interaction) {
 
 module.exports = {
     handleOwnerInteraction,
+    formatScriptPriceText,
 }

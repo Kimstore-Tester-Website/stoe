@@ -5,6 +5,8 @@ const User = require('../models/user')
 const BalanceTransaction = require('../models/balance_transaction')
 const ScriptAccess = require('../models/script_access')
 const HwidChangePayment = require('../models/hwid_change_payment')
+const settings = require('./settings')
+const { idrToWL } = require('./currency')
 
 const {
     HwidError,
@@ -61,7 +63,17 @@ async function changeHwidWithLock({
 
     const changePriceIDR = calculateChangePrice(
         access.originalPurchasePriceIDR
-    )
+    )   
+
+    const buyRateDL = settings.getSync('gtid_buy_rate_dl', 0)
+    const changePriceWL = idrToWL(changePriceIDR, buyRateDL)    
+
+    if (!Number.isSafeInteger(changePriceWL) || changePriceWL <= 0) {
+        throw new HwidError(
+            'RATE_UNAVAILABLE',
+            'The store exchange rate is unavailable. Please contact the Store Owner.'
+        )
+    }
 
     const transactionId = `HWID-${normalizedInteractionId}`
     const activeRequestKey = `${normalizedDiscordId}:${product.productId}`
@@ -121,20 +133,20 @@ async function changeHwidWithLock({
             const user = await User.findOneAndUpdate(
                 {
                     discordId: normalizedDiscordId,
-                    balance: { $gte: changePriceIDR },
+                    balance: { $gte: changePriceWL },
                     'transactions.transactionId': {
                         $ne: transactionId,
                     },
                 },
                 {
                     $inc: {
-                        balance: -changePriceIDR,
-                        totalSpent: changePriceIDR,
+                        balance: -changePriceWL,
+                        totalSpent: changePriceWL,
                     },
                     $push: {
                         transactions: {
                             type: 'hwid_change',
-                            amount: changePriceIDR,
+                            amount: changePriceWL,
                             description: `HWID Change: ${product.productId}`,
                             transactionId,
                             productId: product.productId,
@@ -165,7 +177,7 @@ async function changeHwidWithLock({
                 transactionId,
                 discordId: normalizedDiscordId,
                 type: 'hwid_change',
-                amount: changePriceIDR,
+                amount: changePriceWL,
                 description: `HWID Change: ${product.productId}`,
                 productId: product.productId,
                 date: now,

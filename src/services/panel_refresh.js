@@ -63,6 +63,15 @@ async function restoreStorePanel(client, guildId, intervalSeconds) {
             startPanelRefresh([message], state.query, intervalSeconds)
             restored += 1
         } catch (err) {
+            const isUnknownMessage =
+                err.code === 10008 ||
+                /Unknown Message/i.test(err.message || '')      
+
+            if (isUnknownMessage) {
+                await PanelState.deleteOne({ _id: state._id })
+                continue
+            }       
+
             console.error(
                 `[PANEL] Failed to restore store panel ${state.messageId}: ${err.message}`
             )

@@ -38,7 +38,7 @@ function openBuyModal(interaction, productId) {
         .setStyle(TextInputStyle.Short)
         .setPlaceholder('1')
         .setValue('1')
-        .setRequired(false)
+        .setRequired(true)
 
     modal.addComponents(
         new ActionRowBuilder().addComponents(amountInput)

@@ -48,10 +48,10 @@ function openSetGrowIdModal(interaction, user) {
         .setCustomId('growid_input')
         .setLabel('Your Growtopia GrowID')
         .setStyle(TextInputStyle.Short)
-        .setPlaceholder('Example: Casper')
+        .setPlaceholder('Example: KimStore')
         .setMinLength(3)
-        .setMaxLength(18)
-        .setRequired(false)
+        .setMaxLength(20)
+        .setRequired(true)
 
     if (user.growId) {
         growIdInput.setValue(user.growId)
@@ -146,6 +146,45 @@ async function routeBuyButton(interaction) {
         }
 
         if (confirmation.paymentMethod === 'qris') {
+            const totalPriceIDR = product.priceIDR * confirmation.quantity
+
+            if (!Number.isSafeInteger(totalPriceIDR) || totalPriceIDR < 1000) {
+                clearActiveConfirmation(userId)         
+
+                return interaction.editReply({
+                    content: [
+                        `${config.emoji.error} **QRIS Minimum Payment**`,
+                        `${config.emoji.arrow} QRIS payments require a minimum purchase of **Rp1.000**.`,
+                        `${config.emoji.arrow} Your purchase total: **${formatIDR(totalPriceIDR)}**.`,
+                        `${config.emoji.arrow} Please increase the quantity or choose Pay via LOCK.`,
+                    ].join('\n'),
+                    embeds: [],
+                    components: [],
+                    files: [],
+                })
+            }
+
+            if (!product.isScript) {
+                const availableStock = Array.isArray(product.stock)
+                    ? product.stock.length
+                    : 0         
+
+                if (availableStock < confirmation.quantity) {
+                    clearActiveConfirmation(userId)         
+
+                    return interaction.editReply({
+                        content: [
+                            `${config.emoji.error} **Not Enough Stock.**`,
+                            `${config.emoji.arrow} Requested: **${confirmation.quantity}** item(s).`,
+                            `${config.emoji.arrow} Available: **${availableStock}** item(s).`,
+                            `${config.emoji.arrow} Please select another quantity or try again later.`,
+                        ].join('\n'),
+                        embeds: [],
+                        components: [],
+                        files: [],
+                    })
+                }
+            }
             const result = await createQrisPurchase(
                 interaction,
                 product,
@@ -167,6 +206,7 @@ async function routeBuyButton(interaction) {
                 purchase_state_changed: 'Your purchase state changed while creating the payment. Please contact the store owner.',
                 qris_expired: 'The QRIS payment has expired. Please select the product again.',
                 qris_not_configured: 'QRIS Live is not configured correctly. Please contact the store owner. No payment was created.',
+                qris_below_minimum: 'QRIS payments require a minimum purchase of Rp1.000. Please increase the quantity or choose Pay via LOCK.',
             }
 
             if (result?.error) {

@@ -137,6 +137,7 @@ function errorMessage(error) {
         INSUFFICIENT_BALANCE: 'Your balance is insufficient.',
         ACTIVE_REQUEST_EXISTS: 'An HWID Change request is already active. Wait for it to finish.',
         INVALID_REQUEST_ID: 'The request could not be validated. Please try again.',
+        RATE_UNAVAILABLE: 'The store exchange rate is unavailable. Contact the Store Owner.',
     }
 
     return messages[error?.code] || error?.message || 'HWID request failed. Contact the Store Owner.'
@@ -213,7 +214,7 @@ async function submitBuyerHwidModal(interaction) {
             })
 
             return interaction.editReply(
-                `${config.emoji.success} HWID changed successfully. ${config.emoji.arrow} Deducted: **${formatProductPrice(result.changePriceIDR, settings.getSync('gtid_buy_rate_dl', 0))}**.`
+                `${config.emoji.success} HWID changed successfully.\n${config.emoji.arrow} Deducted: **${formatProductPrice(result.changePriceIDR, settings.getSync('gtid_buy_rate_dl', 0))}**.`
             )
         }
 

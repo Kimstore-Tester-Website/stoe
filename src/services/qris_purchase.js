@@ -42,6 +42,9 @@ async function createQrisPurchase(
     }
 
     const totalPriceIDR = product.priceIDR * quantity
+    if (!Number.isSafeInteger(totalPriceIDR) || totalPriceIDR < 1000) {
+    return { error: 'qris_below_minimum' }
+}
     const buyRateDL = settings.getSync('gtid_buy_rate_dl', 0)
     const unitPriceWL = idrToWL(product.priceIDR, buyRateDL)
 

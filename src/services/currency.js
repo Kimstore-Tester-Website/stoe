@@ -72,6 +72,30 @@ function formatProductPrice(priceIDR, buyRateDL) {
     return formatPriceWithWL(priceIDR, idrToWL(priceIDR, buyRateDL))
 }
 
+function formatScriptPriceText(priceIDR, buyRateDL) {
+    if (!Number.isSafeInteger(priceIDR) || priceIDR <= 0) {
+        return 'Price unavailable'
+    }
+
+    const priceWL = idrToWL(priceIDR, buyRateDL)
+
+    if (!Number.isSafeInteger(priceWL) || priceWL <= 0) {
+        return `${formatIDR(priceIDR)} / Rate unavailable`
+    }
+
+    const bgl = Math.floor(priceWL / 10000)
+    const dl = Math.floor((priceWL % 10000) / 100)
+    const wl = priceWL % 100
+
+    const parts = []
+
+    if (bgl > 0) parts.push(`${bgl} BGL`)
+    if (dl > 0) parts.push(`${dl} DL`)
+    if (wl > 0 || parts.length === 0) parts.push(`${wl} WL`)
+
+    return `${formatIDR(priceIDR)} / ${parts.join(' ')}`
+}
+
 function buyerPriceText(product, buyRateDL) {
     return formatProductPrice(product?.priceIDR, buyRateDL)
 }
@@ -84,5 +108,6 @@ module.exports = {
     buyerPriceText,
     formatPriceWithWL,
     formatProductPrice,
+    formatScriptPriceText,
     idrToWL,
 }

@@ -11,14 +11,13 @@ const {
 } = require('discord.js')
 const config = require('../config')
 const settings = require('./settings')
-const { formatIDR, formatCurrency, formatProductPrice, formatPriceWithWL } = require('./currency')
+const { formatIDR, formatCurrency, formatProductPrice, formatPriceWithWL, formatScriptPriceText } = require('./currency')
 
 function productOption(p) {
     const available = p.active && (p.isScript || p.stock.length > 0)
-    const pricePart = formatProductPrice(
-        p.priceIDR,
-        settings.getSync('gtid_buy_rate_dl', 0)
-    )
+    const rate = settings.getSync('gtid_buy_rate_dl', 0)
+
+    const pricePart = formatScriptPriceText(p.priceIDR, rate)
 
     const detail = p.isScript ? 'Script Access' : `Stock: ${p.stock.length}`
 
@@ -94,7 +93,7 @@ function buildControlPanel(products, statusMessage = '') {
             {
                 label: 'Purchase Recovery',
                 value: 'nav_recovery',
-                emoji: config.emoji.verify,
+                emoji: config.emoji.warning,
                 description: 'Review and resolve flagged purchases',
             }
         )
@@ -152,13 +151,10 @@ function buildQrisListView(deposits, statusMessage = '') {
         }])
     }
 
-    const back = buildBackButton('ctrl_back_main', 'Back')
-
     return {
         embeds: [embed],
         components: [
             new ActionRowBuilder().addComponents(select),
-            new ActionRowBuilder().addComponents(back),
         ],
     }
 }
@@ -258,12 +254,14 @@ function buildProductMenu(product) {
         `${config.emoji.arrow} Product Name: **${product.name}**`,
         `${config.emoji.arrow} Product ID: **${product.productId}**`,
         `${config.emoji.arrow} Category: **${product.category}**`,
-        `${config.emoji.arrow} Product Price: **${formatProductPrice(product.priceIDR, settings.getSync('gtid_buy_rate_dl', 0))}**`,
+        `${config.emoji.arrow} Product Price: **${product.isScript
+            ? formatScriptPriceText(product.priceIDR, settings.getSync('gtid_buy_rate_dl', 0))
+            : formatProductPrice(product.priceIDR, settings.getSync('gtid_buy_rate_dl', 0))}**`,
     ]
 
     if (product.isScript) {
         descLines.push(
-            `${config.emoji.arrow} Product Script Type: **ON**`,
+            `${config.emoji.arrow} Product Script Type: **On**`,
             `${config.emoji.arrow} Channel: ${channelText}`,
             `${config.emoji.arrow} Role: ${roleText}`,
         )
@@ -294,7 +292,12 @@ function buildProductMenu(product) {
     }
 
     actionOptions.push(
-        { label: product.isScript ? 'Script Access: ON' : 'Script Access: OFF', value: 'act_script', emoji: `${config.emoji.loading}`, description: 'Toggle script delivery for this product' },
+        {
+            label: product.isScript ? 'Script Access: On' : 'Script Access: Off',
+            value: 'act_script',
+            emoji: `${config.emoji.loading}`,
+            description: 'Toggle script delivery for this product',
+        },
         { label: 'Delete Product', value: 'act_delete', emoji: `${config.emoji.error}`, description: 'Permanently delete this product' },
     )
 
@@ -356,9 +359,9 @@ function buildUsersView() {
 
 function buildUserPickView(action) {
     const titles = {
-        add: `${config.emoji.balance} ADD BALANCE ${config.emoji.balance}`,
-        remove: `${config.emoji.warning} REMOVE BALANCE ${config.emoji.warning}`,
-        check: `${config.emoji.user} CHECK USER ${config.emoji.user}`,
+        add: `${config.emoji.balance} Add Balance ${config.emoji.balance}`,
+        remove: `${config.emoji.warning} Remove Balance ${config.emoji.warning}`,
+        check: `${config.emoji.user} Check User ${config.emoji.user}`,
     }
 
     const embed = new EmbedBuilder()
@@ -381,12 +384,13 @@ function buildUserPickView(action) {
     }
 }
 
-
 function buildHwidUserSearchView() {
     const embed = new EmbedBuilder()
         .setColor(config.colors.info)
-        .setTitle('HWID Management')
-        .setDescription('Select the buyer to manage their Script Product HWID.')
+        .setTitle(`${config.emoji.verify} HWID Management`)
+        .setDescription(
+            `${config.emoji.arrow} Select the buyer to manage their Script Product HWID.`
+        )
 
     return {
         embeds: [embed],
@@ -398,7 +402,6 @@ function buildHwidUserSearchView() {
                     .setMinValues(1)
                     .setMaxValues(1)
             ),
-            buildBackButton('ctrl_back_main', 'Back to Control Panel'),
         ],
     }
 }
@@ -414,23 +417,26 @@ function buildHwidProductPickView(user, products) {
         menu.addOptions(products.slice(0, 25).map(product => ({
             label: String(product.name).slice(0, 100),
             value: product.productId,
+            emoji: config.emoji.blue_crown,
         })))
     } else {
         menu.addOptions({
             label: 'No purchased Script Products found',
             value: 'hwid_none',
+            emoji: config.emoji.warning,
         })
+
         menu.setDisabled(true)
     }
 
     const embed = new EmbedBuilder()
         .setColor(config.colors.info)
-        .setTitle('HWID Management')
+        .setTitle(`${config.emoji.verify} HWID Management`)
         .setDescription([
-            `Discord ID: **${user.discordId}**`,
-            `Username: **${String(user.discordTag || 'Unknown').slice(0, 80)}**`,
+            `${config.emoji.user} Discord ID: **${user.discordId}**`,
+            `${config.emoji.arrow} Username: **${String(user.discordTag || 'Unknown').slice(0, 80)}**`,
             '',
-            'Select the Script Product to manage.',
+            `${config.emoji.arrow} Select the Script Product to manage.`,
         ].join('\n'))
 
     return {
@@ -445,13 +451,13 @@ function buildHwidProductPickView(user, products) {
 function buildOwnerHwidDetail(user, product, access, statusMessage = '') {
     const embed = new EmbedBuilder()
         .setColor(config.colors.info)
+        .setTitle(`${config.emoji.verify} HWID Management`)
         .setDescription([
             statusMessage,
-            '**HWID Management**',
-            `Discord ID: **${user.discordId}**`,
-            `Username: **${String(user.discordTag || 'Unknown').slice(0, 80)}**`,
-            `Product Script: **${product.name}**`,
-            `Current HWID: ${access?.hwidNormalized ? `\`${access.hwidNormalized}\`` : '**Not registered**'}`,
+            `${config.emoji.user} Discord ID: **${user.discordId}**`,
+            `${config.emoji.arrow} Username: **${String(user.discordTag || 'Unknown').slice(0, 80)}**`,
+            `${config.emoji.arrow} Product Script: **${product.name}**`,
+            `${config.emoji.arrow} Current HWID: ${access?.hwidNormalized ? `\`${access.hwidNormalized}\`` : '**Not registered**'}`,
         ].filter(Boolean).join('\n'))
 
     const buttons = []
@@ -462,6 +468,7 @@ function buildOwnerHwidDetail(user, product, access, statusMessage = '') {
                 .setCustomId(`ctrl_hwid_change:${user.discordId}:${product.productId}`)
                 .setLabel('Change HWID')
                 .setStyle(ButtonStyle.Primary),
+
             new ButtonBuilder()
                 .setCustomId(`ctrl_hwid_remove:${user.discordId}:${product.productId}`)
                 .setLabel('Remove HWID')
@@ -488,14 +495,15 @@ function buildOwnerHwidDetail(user, product, access, statusMessage = '') {
 function buildHwidRemoveConfirm(discordId, productId, hwid) {
     const embed = new EmbedBuilder()
         .setColor(config.colors.warning)
-        .setTitle('Confirm HWID Removal')
+        .setTitle(`${config.emoji.warning} Confirm HWID Removal`)
         .setDescription([
-            `Buyer: **${discordId}**`,
-            `Product Script: **${productId}**`,
-            `Current HWID: \`${hwid}\``,
+            `${config.emoji.user} Buyer: **${discordId}**`,
+            `${config.emoji.blue_crown} Product Script: **${productId}**`,
+            `${config.emoji.verify} Current HWID: \`${hwid}\``,
             '',
-            'This removes the active HWID binding. The buyer lifetime Free Add entitlement will not be restored.',
-            'Confirm this action?',
+            `${config.emoji.error} This removes the active HWID binding. The buyer lifetime Free Add entitlement will not be restored.`,
+            '',
+            `${config.emoji.arrow} Confirm this action?`,
         ].join('\n'))
 
     return {
@@ -506,6 +514,7 @@ function buildHwidRemoveConfirm(discordId, productId, hwid) {
                     .setCustomId(`ctrl_hwid_remove_yes:${discordId}:${productId}`)
                     .setLabel('Confirm Remove')
                     .setStyle(ButtonStyle.Danger),
+
                 new ButtonBuilder()
                     .setCustomId(`ctrl_hwid_remove_no:${discordId}:${productId}`)
                     .setLabel('Cancel')
@@ -618,7 +627,7 @@ function buildProductOverviewView(products) {
 function buildRecoveryView(purchases, statusMessage = '') {
     const description = [
         statusMessage,
-        `${config.emoji.verify} **Purchase Recovery**`,
+        `${config.emoji.warning} **Purchase Recovery**`,
         `${config.emoji.arrow} Flagged purchases: **${purchases.length}**`,
         `${config.emoji.arrow} Verify delivery proof yourself before deciding. Nothing is ever sent automatically from this menu.`,
     ].filter(Boolean)
@@ -656,7 +665,6 @@ function buildRecoveryView(purchases, statusMessage = '') {
         embeds: [embed],
         components: [
             new ActionRowBuilder().addComponents(select),
-            buildBackButton('ctrl_back_main', 'Back to Main'),
         ],
     }
 }
@@ -727,12 +735,10 @@ function buildRecoveryDetail(purchase, statusMessage = '') {
                 new ButtonBuilder()
                     .setCustomId(`ctrl_rv_delivered_${txKey}`)
                     .setLabel('Mark as Delivered')
-                    .setEmoji(`${config.emoji.success}`)
                     .setStyle(ButtonStyle.Success),
                 new ButtonBuilder()
                     .setCustomId(`ctrl_rv_note_${txKey}`)
                     .setLabel('Add Note')
-                    .setEmoji(`${config.emoji.stock}`)
                     .setStyle(ButtonStyle.Secondary),
             ),
             new ActionRowBuilder().addComponents(
