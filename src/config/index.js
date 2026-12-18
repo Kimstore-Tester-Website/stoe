@@ -11,6 +11,7 @@ module.exports = {
     depositWorld: String(process.env.DEPOSIT_WORLD || '').trim(),
 
     ownerRoleId: process.env.OWNER_ROLE_ID,
+    hwidBuyerPanelChannelId: String(process.env.HWID_BUYER_PANEL_CHANNEL_ID || '').trim(),
 
     backupUserIds: process.env.BACKUP_USER_IDS
         ? process.env.BACKUP_USER_IDS.split(',').map(id => id.trim()).filter(Boolean)
