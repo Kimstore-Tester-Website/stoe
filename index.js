@@ -6,6 +6,7 @@ const { createClient } = require('./src/bot/client')
 const { registerEvents } = require('./src/bot/register-events')
 const { createServer } = require('./src/api/server')
 const Purchase = require('./src/models/purchase')
+const HwidChangePayment = require('./src/models/hwid_change_payment')
 const Deposit = require('./src/models/deposit')
 const settings = require('./src/services/settings')
 const autoRate = require('./src/services/auto_rate')
@@ -27,6 +28,7 @@ const {
 const {
     updateQrisDmStatus,
 } = require('./src/services/qris_dm_status')
+const { updateHwidQrisDmStatus } = require('./src/services/hwid_qris_dm_status')
 
 const client = createClient()
 registerEvents(client)
@@ -195,6 +197,17 @@ async function start() {
                 purchase,
                 'manual_review'
             )
+        }
+
+        const hwidDmRecoveryCursor = HwidChangePayment.find({
+            paymentMethod: 'qris',
+            paymentStatus: { $in: ['paid', 'expired', 'failed'] },
+            qrisDmChannelId: { $type: 'string' },
+            qrisDmMessageId: { $type: 'string' },
+        }).cursor()
+
+        for await (const request of hwidDmRecoveryCursor) {
+            await updateHwidQrisDmStatus(client, request)
         }
     })
 
