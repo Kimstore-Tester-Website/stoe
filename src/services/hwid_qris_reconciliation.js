@@ -123,6 +123,7 @@ async function reconcileExpiredHwidChangeQrisPayment(request, client) {
                 productId: request.productId,
                 hwid: request.newHwidNormalized,
                 paymentMethod: 'QRIS',
+                taxRate: request.taxRate,
                 changePriceIDR: request.changePriceIDR,
                 status: 'EXPIRED',
                 reason: 'Fintar transaction canceled',
