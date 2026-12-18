@@ -21,6 +21,7 @@ const {
     throttle
 } = require('./buttons')
 const { routePaymentMethodSelect } = require('../services/purchase_flow')
+const { resetSelectMessage } = require('../services/interaction')
 
 function openBuyModal(interaction, productId) {
     const transactionId = interaction.id
@@ -138,24 +139,28 @@ const SELECTS = {
 }
 
 async function handleSelect(interaction) {
-    if (interaction.customId.startsWith('buy_method_')) {
-        return routePaymentMethodSelect(interaction)
+    try {
+        if (interaction.customId.startsWith('buy_method_')) {
+            return await routePaymentMethodSelect(interaction)
+        }
+
+        if (throttle(interaction, interaction.customId)) {
+            return
+        }
+
+        const user = await getOrCreateUser(
+            interaction.user.id,
+            interaction.user.tag
+        )
+
+        const handler = SELECTS[interaction.customId]
+
+        if (!handler) return
+
+        return await handler(interaction, user)
+    } finally {
+        await resetSelectMessage(interaction)
     }
-    
-    if (throttle(interaction, interaction.customId)) {
-        return
-    }
-
-    const user = await getOrCreateUser(
-        interaction.user.id,
-        interaction.user.tag
-    )
-
-    const handler = SELECTS[interaction.customId]
-
-    if (!handler) return
-
-    return handler(interaction, user)
 }
 
 module.exports = handleSelect
