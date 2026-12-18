@@ -71,67 +71,79 @@ async function createHwidChangeQris(interaction, productId, newHwid, verifiedMem
             return { error: 'duplicate' }
         }
     } else {
-        const existingActive = await HwidChangePayment.exists({
+        const existingActive = await HwidChangePayment.findOne({
             activeRequestKey,
         })
 
         if (existingActive) {
-            return { error: 'active_payment_exists' }
-        }
+            const canResume =
+                existingActive.discordId === discordId &&
+                existingActive.productId === product.productId &&
+                existingActive.paymentMethod === 'qris' &&
+                existingActive.paymentStatus === 'pending' &&
+                existingActive.applicationStatus === 'pending' &&
+                existingActive.newHwidNormalized === normalizedHwid
 
-        const user = await User.findOne({ discordId }).lean()
-
-        if (!user?.growId) {
-            return { error: 'no_growid' }
-        }
-
-        const externalId = `KS-${transactionId}`
-        const idempotencyKey = `kimstore-hwid-qris-${transactionId}`
-
-        const payload = {
-            order_items: [{
-                name: `HWID Change - ${product.name}`,
-                price: changePriceIDR,
-                quantity: 1,
-            }],
-            description: `Kim Store HWID Change: ${product.name}`,
-            external_id: externalId,
-            payment_methods: ['qris'],
-            fee_bearer: 'customer',
-            expires_in_minutes: 3,
-            customer: {
-                name: interaction.user.username,
-                email: `${String(user.growId).trim().toLowerCase()}@gmail.com`,
-            },
-        }
-
-        const rawBody = JSON.stringify(payload)
-
-        try {
-            [request] = await HwidChangePayment.create([{
-                transactionId,
-                discordId,
-                productId: product.productId,
-                oldHwidNormalized: access.hwidNormalized,
-                newHwidNormalized: normalizedHwid,
-                originalPurchasePriceIDR:
-                    access.originalPurchasePriceIDR,
-                taxRate: 0.3,
-                changePriceIDR,
-                paymentMethod: 'qris',
-                paymentStatus: 'pending',
-                applicationStatus: 'pending',
-                activeRequestKey,
-                fintarExternalId: externalId,
-                fintarIdempotencyKey: idempotencyKey,
-                fintarRequestBody: rawBody,
-            }])
-        } catch (error) {
-            if (error.code === 11000) {
+            if (!canResume) {
                 return { error: 'active_payment_exists' }
             }
 
-            throw error
+            request = existingActive
+        } else {
+            const user = await User.findOne({ discordId }).lean()
+
+            if (!user?.growId) {
+                return { error: 'no_growid' }
+            }
+
+            const externalId = `KS-${transactionId}`
+            const idempotencyKey = `kimstore-hwid-qris-${transactionId}`
+
+            const payload = {
+                order_items: [{
+                    name: `HWID Change - ${product.name}`,
+                    price: changePriceIDR,
+                    quantity: 1,
+                }],
+                description: `Kim Store HWID Change: ${product.name}`,
+                external_id: externalId,
+                payment_methods: ['qris'],
+                fee_bearer: 'customer',
+                expires_in_minutes: 3,
+                customer: {
+                    name: interaction.user.username,
+                    email: `${String(user.growId).trim().toLowerCase()}@gmail.com`,
+                },
+            }
+
+            const rawBody = JSON.stringify(payload)
+
+            try {
+                [request] = await HwidChangePayment.create([{
+                    transactionId,
+                    discordId,
+                    productId: product.productId,
+                    oldHwidNormalized: access.hwidNormalized,
+                    newHwidNormalized: normalizedHwid,
+                    originalPurchasePriceIDR:
+                        access.originalPurchasePriceIDR,
+                    taxRate: 0.3,
+                    changePriceIDR,
+                    paymentMethod: 'qris',
+                    paymentStatus: 'pending',
+                    applicationStatus: 'pending',
+                    activeRequestKey,
+                    fintarExternalId: externalId,
+                    fintarIdempotencyKey: idempotencyKey,
+                    fintarRequestBody: rawBody,
+                }])
+            } catch (error) {
+                if (error.code === 11000) {
+                    return { error: 'active_payment_exists' }
+                }
+
+                throw error
+            }
         }
     }
 
