@@ -1,12 +1,32 @@
+const Product = require('../models/product')
 const ScriptAccess = require('../models/script_access')
 const HwidChangePayment = require('../models/hwid_change_payment')
 
 const {
     HwidError,
     normalizeHwid,
-    getScriptProduct,
     getOriginalPurchase,
 } = require('./hwid')
+
+
+async function getOwnerScriptProduct(productId) {
+    const normalizedProductId = String(productId || '').trim().toLowerCase()
+
+    if (!normalizedProductId) {
+        throw new HwidError('INVALID_PRODUCT', 'Invalid Script Product.')
+    }
+
+    const product = await Product.findOne({
+        productId: normalizedProductId,
+        isScript: true,
+    })
+
+    if (!product) {
+        throw new HwidError('SCRIPT_NOT_FOUND', 'Script Product was not found.')
+    }
+
+    return product
+}
 
 async function assertNoActiveRequest(discordId, productId) {
     const active = await HwidChangePayment.findOne({
@@ -70,7 +90,7 @@ async function setOwnerHwid({
     }
 
     const normalizedHwid = normalizeHwid(newHwid)
-    const product = await getScriptProduct(productId)
+    const product = await getOwnerScriptProduct(productId)
 
     await assertNoActiveRequest(normalizedDiscordId, product.productId)
 
