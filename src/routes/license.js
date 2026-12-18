@@ -2,11 +2,11 @@ const express = require('express')
 
 const ScriptAccess = require('../models/script_access')
 const {
-    normalizeHwid,
+    normalizeLicenseIdentity,
     getScriptProduct,
     hasRequiredRole,
-    HwidError,
-} = require('../services/hwid')
+    LicenseError,
+} = require('../services/license')
 const { makeRateLimiter } = require('./rate-limit')
 
 const router = express.Router()
@@ -16,25 +16,25 @@ const limited = makeRateLimiter({
     onLimit: (req, res) => res.status(200).type('text/plain').send('NO'),
 })
 
-async function verifyHwid(client, productId, rawHwid) {
+async function verifyLicense(client, productId, rawLicense) {
     if (
         typeof productId !== 'string' ||
         productId.trim().length < 1 ||
         productId.trim().length > 100 ||
-        typeof rawHwid !== 'string'
+        typeof rawLicense !== 'string'
     ) {
         return false
     }
 
-    let normalizedHwid
+    let normalizedLicense
 
     try {
-        normalizedHwid = normalizeHwid(rawHwid)
+        normalizedLicense = normalizeLicenseIdentity(rawLicense)
         const product = await getScriptProduct(productId.trim().toLowerCase())
 
         const access = await ScriptAccess.findOne({
             productId: product.productId,
-            hwidNormalized: normalizedHwid,
+            licenseIdentity: normalizedLicense,
         }).select({
             discordId: 1,
             _id: 0,
@@ -67,7 +67,7 @@ async function verifyHwid(client, productId, rawHwid) {
 
         return hasRequiredRole(member, product)
     } catch (error) {
-        if (error instanceof HwidError) {
+        if (error instanceof LicenseError) {
             return false
         }
 
@@ -79,7 +79,7 @@ router.get('/check', limited, async (req, res) => {
     res.set('Cache-Control', 'no-store, no-cache, must-revalidate')
 
     const script = req.query?.script
-    const hwid = req.query?.hwid
+    const licenseIdentity = req.query?.licenseIdentity
     const epoch = Number(req.query?.epoch)
     const now = Math.floor(Date.now() / 1000)
 
@@ -93,13 +93,13 @@ router.get('/check', limited, async (req, res) => {
 
     try {
         const client = req.app.get('discordClient')
-        const valid = await verifyHwid(client, script, hwid)
+        const valid = await verifyLicense(client, script, licenseIdentity)
 
         return res.status(200)
             .type('text/plain')
-            .send(valid ? 'OK' : 'NO')
+            .send(valid ? `OK|${now}|${licenseIdentity}` : 'NO')
     } catch (error) {
-        console.error('[HWID API] Verification failed:', error.message)
+        console.error('[LICENSE API] Verification failed:', error.message)
 
         return res.status(200)
             .type('text/plain')

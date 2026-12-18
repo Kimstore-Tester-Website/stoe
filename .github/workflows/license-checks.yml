@@ -1,4 +1,4 @@
-name: HWID checks
+name: LICENSE checks
 
 on:
   push:
@@ -7,7 +7,7 @@ on:
     branches: [main]
 
 jobs:
-  hwid:
+  licenseIdentity:
     runs-on: ubuntu-latest
     env:
       NODE_ENV: test

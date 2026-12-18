@@ -1,13 +1,13 @@
 const { handleModal, handleSelect, handleOwnerInteraction } = require('../handlers')
 const { routeBuyButton } = require('../handlers/buttons')
-const { handleHwidInteraction } = require('../handlers/hwid')
+const { handleLicenseInteraction } = require('../handlers/license')
 
 module.exports = {
     name: 'interactionCreate',
 
     async execute(interaction) {
-        if ((interaction.customId || '').startsWith('hwid_buyer_')) {
-            return handleHwidInteraction(interaction)
+        if ((interaction.customId || '').startsWith('licenseIdentity_buyer_')) {
+            return handleLicenseInteraction(interaction)
         }
 
         if ((interaction.customId || '').startsWith('ctrl_')) {

@@ -4,38 +4,38 @@ const mongoose = require('mongoose')
 const User = require('../models/user')
 const BalanceTransaction = require('../models/balance_transaction')
 const ScriptAccess = require('../models/script_access')
-const HwidChangePayment = require('../models/hwid_change_payment')
+const LicenseTransferPayment = require('../models/license_transfer_payment')
 const settings = require('./settings')
 const { idrToWL } = require('./currency')
 
 const {
-    HwidError,
-    normalizeHwid,
+    LicenseError,
+    normalizeLicenseIdentity,
     getScriptProduct,
     assertBuyerRole,
     calculateChangePrice,
     assertNoUnresolvedManualReview,
-} = require('./hwid')
+} = require('./license')
 
-async function changeHwidWithLock({
+async function changeLicenseWithLock({
     discordId,
     productId,
     member,
-    newHwid,
+    newLicenseIdentity,
     interactionId,
 }) {
     const normalizedDiscordId = String(discordId || '')
     const normalizedInteractionId = String(interactionId || '')
 
     if (!/^\d{17,20}$/.test(normalizedDiscordId)) {
-        throw new HwidError('INVALID_DISCORD_ID', 'Invalid Discord ID.')
+        throw new LicenseError('INVALID_DISCORD_ID', 'Invalid Discord ID.')
     }
 
     if (!/^\d{17,20}$/.test(normalizedInteractionId)) {
-        throw new HwidError('INVALID_REQUEST_ID', 'Invalid request ID.')
+        throw new LicenseError('INVALID_REQUEST_ID', 'Invalid request ID.')
     }
 
-    const normalizedHwid = normalizeHwid(newHwid)
+    const normalizedLicense = normalizeLicenseIdentity(newLicenseIdentity)
     const product = await getScriptProduct(productId)
 
     assertBuyerRole(member, product)
@@ -44,20 +44,20 @@ async function changeHwidWithLock({
     const access = await ScriptAccess.findOne({
         discordId: normalizedDiscordId,
         productId: product.productId,
-        hwidNormalized: { $type: 'string' },
+        licenseIdentity: { $type: 'string' },
     }).lean()
 
     if (!access) {
-        throw new HwidError(
-            'HWID_NOT_REGISTERED',
-            'No active HWID is registered for this Script Product.'
+        throw new LicenseError(
+            'LICENSE_NOT_REGISTERED',
+            'No active LICENSE is registered for this Script Product.'
         )
     }
 
-    if (access.hwidNormalized === normalizedHwid) {
-        throw new HwidError(
-            'SAME_HWID',
-            'The new HWID is identical to the current HWID.'
+    if (access.licenseIdentity === normalizedLicense) {
+        throw new LicenseError(
+            'SAME_LICENSE',
+            'The new LICENSE is identical to the current LICENSE.'
         )
     }
 
@@ -69,13 +69,13 @@ async function changeHwidWithLock({
     const changePriceWL = idrToWL(changePriceIDR, buyRateDL)    
 
     if (!Number.isSafeInteger(changePriceWL) || changePriceWL <= 0) {
-        throw new HwidError(
+        throw new LicenseError(
             'RATE_UNAVAILABLE',
             'The store exchange rate is unavailable. Please contact the Store Owner.'
         )
     }
 
-    const transactionId = `HWID-${normalizedInteractionId}`
+    const transactionId = `LICENSE-${normalizedInteractionId}`
     const activeRequestKey = `${normalizedDiscordId}:${product.productId}`
     const now = new Date()
 
@@ -84,12 +84,12 @@ async function changeHwidWithLock({
 
     try {
         try {
-            [request] = await HwidChangePayment.create([{
+            [request] = await LicenseTransferPayment.create([{
                 transactionId,
                 discordId: normalizedDiscordId,
                 productId: product.productId,
-                oldHwidNormalized: access.hwidNormalized,
-                newHwidNormalized: normalizedHwid,
+                oldLicenseIdentity: access.licenseIdentity,
+                newLicenseIdentity: normalizedLicense,
                 originalPurchasePriceIDR:
                     access.originalPurchasePriceIDR,
                 taxRate: 0.3,
@@ -101,9 +101,9 @@ async function changeHwidWithLock({
             }])
         } catch (error) {
             if (error?.code === 11000) {
-                throw new HwidError(
+                throw new LicenseError(
                     'ACTIVE_REQUEST_EXISTS',
-                    'An HWID Change request is already active or this request was already processed.'
+                    'An License Identity change request is already active or this request was already processed.'
                 )
             }
 
@@ -115,7 +115,7 @@ async function changeHwidWithLock({
         await session.withTransaction(async () => {
             outcome = null
 
-            const claimedRequest = await HwidChangePayment.findOne({
+            const claimedRequest = await LicenseTransferPayment.findOne({
                 _id: request._id,
                 transactionId,
                 activeRequestKey,
@@ -145,9 +145,9 @@ async function changeHwidWithLock({
                     },
                     $push: {
                         transactions: {
-                            type: 'hwid_change',
+                            type: 'license_change',
                             amount: changePriceWL,
-                            description: `HWID Change: ${product.productId}`,
+                            description: `License Identity change: ${product.productId}`,
                             transactionId,
                             productId: product.productId,
                             date: now,
@@ -176,9 +176,9 @@ async function changeHwidWithLock({
             await BalanceTransaction.create([{
                 transactionId,
                 discordId: normalizedDiscordId,
-                type: 'hwid_change',
+                type: 'license_change',
                 amount: changePriceWL,
-                description: `HWID Change: ${product.productId}`,
+                description: `License Identity change: ${product.productId}`,
                 productId: product.productId,
                 date: now,
                 legacy: false,
@@ -191,12 +191,12 @@ async function changeHwidWithLock({
                     _id: access._id,
                     discordId: normalizedDiscordId,
                     productId: product.productId,
-                    hwidNormalized: access.hwidNormalized,
+                    licenseIdentity: access.licenseIdentity,
                 },
                 {
                     $set: {
-                        hwid: normalizedHwid,
-                        hwidNormalized: normalizedHwid,
+                        licenseIdentity: normalizedLicense,
+                        licenseIdentity: normalizedLicense,
                         lastChangedAt: now,
                         updatedAt: now,
                     },
@@ -208,13 +208,13 @@ async function changeHwidWithLock({
             )
 
             if (!updatedAccess) {
-                throw new HwidError(
-                    'HWID_UPDATE_CONFLICT',
-                    'The HWID changed during this request.'
+                throw new LicenseError(
+                    'LICENSE_UPDATE_CONFLICT',
+                    'The LICENSE changed during this request.'
                 )
             }
 
-            const completed = await HwidChangePayment.updateOne(
+            const completed = await LicenseTransferPayment.updateOne(
                 {
                     _id: request._id,
                     paymentStatus: 'pending',
@@ -238,9 +238,9 @@ async function changeHwidWithLock({
             )
 
             if (completed.modifiedCount !== 1) {
-                throw new HwidError(
+                throw new LicenseError(
                     'REQUEST_COMPLETION_FAILED',
-                    'Unable to complete the HWID Change request.'
+                    'Unable to complete the License Identity change request.'
                 )
             }
 
@@ -256,7 +256,7 @@ async function changeHwidWithLock({
         })
 
         if (!outcome || outcome.error) {
-            const errorCode = outcome?.error || 'HWID_CHANGE_FAILED'
+            const errorCode = outcome?.error || 'LICENSE_CHANGE_FAILED'
 
             const messages = {
                 REQUEST_NOT_AVAILABLE:
@@ -267,7 +267,7 @@ async function changeHwidWithLock({
                     'Your store account was not found.',
             }
 
-            await HwidChangePayment.updateOne(
+            await LicenseTransferPayment.updateOne(
                 {
                     _id: request._id,
                     paymentStatus: 'pending',
@@ -285,17 +285,17 @@ async function changeHwidWithLock({
                 }
             )
 
-            throw new HwidError(
+            throw new LicenseError(
                 errorCode,
                 messages[errorCode] ||
-                    'HWID Change could not be completed.'
+                    'License Identity change could not be completed.'
             )
         }
 
         return outcome
     } catch (error) {
         if (
-            error instanceof HwidError &&
+            error instanceof LicenseError &&
             [
                 'ACTIVE_REQUEST_EXISTS',
                 'INSUFFICIENT_BALANCE',
@@ -307,13 +307,13 @@ async function changeHwidWithLock({
         }
 
         if (request) {
-            const isHwidDuplicate =
+            const isLicenseDuplicate =
                 error?.code === 11000 &&
                 error?.keyPattern?.productId === 1 &&
-                error?.keyPattern?.hwidNormalized === 1
+                error?.keyPattern?.licenseIdentity === 1
 
-            if (isHwidDuplicate) {
-                await HwidChangePayment.updateOne(
+            if (isLicenseDuplicate) {
+                await LicenseTransferPayment.updateOne(
                     {
                         _id: request._id,
                         paymentStatus: 'pending',
@@ -325,19 +325,19 @@ async function changeHwidWithLock({
                             paymentStatus: 'failed',
                             applicationStatus: 'failed',
                             activeRequestKey: null,
-                            lastError: 'HWID_ALREADY_REGISTERED',
+                            lastError: 'LICENSE_ALREADY_REGISTERED',
                             updatedAt: new Date(),
                         },
                     }
                 )
 
-                throw new HwidError(
-                    'HWID_ALREADY_REGISTERED',
-                    'This HWID is already registered for this Script Product.'
+                throw new LicenseError(
+                    'LICENSE_ALREADY_REGISTERED',
+                    'This LICENSE is already registered for this Script Product.'
                 )
             }
 
-            await HwidChangePayment.updateOne(
+            await LicenseTransferPayment.updateOne(
                 {
                     _id: request._id,
                     paymentStatus: 'pending',
@@ -363,5 +363,5 @@ async function changeHwidWithLock({
 }
 
 module.exports = {
-    changeHwidWithLock,
+    changeLicenseWithLock,
 }

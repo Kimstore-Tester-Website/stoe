@@ -1,20 +1,20 @@
 
 const mongoose = require('mongoose')
 
-const HwidEntitlement = require('../models/hwid_entitlement')
+const LicenseEntitlement = require('../models/license_entitlement')
 const ScriptAccess = require('../models/script_access')
 
 const {
-    HwidError,
-    normalizeHwid,
+    LicenseError,
+    normalizeLicenseIdentity,
     getBuyerScriptContext,
     assertNoUnresolvedManualReview,
-} = require('./hwid')
+} = require('./license')
 
 function getDuplicateIndex(error) {
     const message = String(error?.message || '')
 
-    if (message.includes('uniq_hwid_entitlement_discord')) {
+    if (message.includes('uniq_license_entitlement_discord')) {
         return 'entitlement'
     }
 
@@ -22,20 +22,20 @@ function getDuplicateIndex(error) {
         return 'access'
     }
 
-    if (message.includes('uniq_script_hwid_per_product')) {
-        return 'hwid'
+    if (message.includes('uniq_script_license_identity_per_product')) {
+        return 'licenseIdentity'
     }
 
     return null
 }
 
-async function addFreeHwid({
+async function addFreeLicense({
     discordId,
     productId,
     member,
-    hwid,
+    licenseIdentity,
 }) {
-    const normalizedHwid = normalizeHwid(hwid)
+    const normalizedLicense = normalizeLicenseIdentity(licenseIdentity)
 
     await assertNoUnresolvedManualReview(discordId, productId)
 
@@ -58,14 +58,14 @@ async function addFreeHwid({
                     productId: context.product.productId,
                 }).session(session)
 
-                if (existingAccess?.hwidNormalized) {
+                if (existingAccess?.licenseIdentity) {
                     outcome = {
                         error: 'SCRIPT_ACCESS_ALREADY_EXISTS',
                     }
                     return
                 }
 
-                await HwidEntitlement.findOneAndUpdate(
+                await LicenseEntitlement.findOneAndUpdate(
                     {
                         discordId: context.discordId,
                     },
@@ -88,7 +88,7 @@ async function addFreeHwid({
                     }
                 )
 
-                const entitlement = await HwidEntitlement.findOneAndUpdate(
+                const entitlement = await LicenseEntitlement.findOneAndUpdate(
                     {
                         discordId: context.discordId,
                         freeAddUsed: false,
@@ -121,12 +121,12 @@ async function addFreeHwid({
                             _id: existingAccess._id,
                             discordId: context.discordId,
                             productId: context.product.productId,
-                            hwidNormalized: null,
+                            licenseIdentity: null,
                         },
                         {
                             $set: {
-                                hwid: normalizedHwid,
-                                hwidNormalized: normalizedHwid,
+                                licenseIdentity: normalizedLicense,
+                                licenseIdentity: normalizedLicense,
                                 boundAt,
                                 lastChangedAt: null,
                                 updatedAt: boundAt,
@@ -139,9 +139,9 @@ async function addFreeHwid({
                     )
 
                     if (!restored) {
-                        throw new HwidError(
+                        throw new LicenseError(
                             'SCRIPT_ACCESS_ALREADY_EXISTS',
-                            'An active HWID binding appeared during this Free Add request.'
+                            'An active LICENSE binding appeared during this Free Add request.'
                         )
                     }
                 } else {
@@ -149,8 +149,8 @@ async function addFreeHwid({
                         [{
                             discordId: context.discordId,
                             productId: context.product.productId,
-                            hwid: normalizedHwid,
-                            hwidNormalized: normalizedHwid,
+                            licenseIdentity: normalizedLicense,
+                            licenseIdentity: normalizedLicense,
                             originalPurchasePriceIDR:
                                 context.originalPurchase.priceIDR,
                             originalPurchaseTransactionId:
@@ -179,7 +179,7 @@ async function addFreeHwid({
             })
 
             if (!outcome) {
-                throw new HwidError(
+                throw new LicenseError(
                     'FREE_ADD_FAILED',
                     'Free Add could not be completed.'
                 )
@@ -193,7 +193,7 @@ async function addFreeHwid({
                         'Your lifetime Free Add has already been used.',
                 }
 
-                throw new HwidError(
+                throw new LicenseError(
                     outcome.error,
                     messages[outcome.error]
                 )
@@ -201,7 +201,7 @@ async function addFreeHwid({
 
             return outcome
         } catch (error) {
-            if (error instanceof HwidError) {
+            if (error instanceof LicenseError) {
                 throw error
             }
 
@@ -213,20 +213,20 @@ async function addFreeHwid({
                 }
 
                 if (duplicateIndex === 'access') {
-                    throw new HwidError(
+                    throw new LicenseError(
                         'SCRIPT_ACCESS_ALREADY_EXISTS',
                         'An access record already exists for this Script Product.'
                     )
                 }
 
-                if (duplicateIndex === 'hwid') {
-                    throw new HwidError(
-                        'HWID_ALREADY_REGISTERED',
-                        'This HWID is already registered for this Script Product.'
+                if (duplicateIndex === 'licenseIdentity') {
+                    throw new LicenseError(
+                        'LICENSE_ALREADY_REGISTERED',
+                        'This LICENSE is already registered for this Script Product.'
                     )
                 }
 
-                throw new HwidError(
+                throw new LicenseError(
                     'FREE_ADD_CONFLICT',
                     'A conflicting Free Add request was detected. Please try again.'
                 )
@@ -238,12 +238,12 @@ async function addFreeHwid({
         }
     }
 
-    throw new HwidError(
+    throw new LicenseError(
         'FREE_ADD_CONFLICT',
         'Free Add could not be completed because of concurrent requests. Please try again.'
     )
 }
 
 module.exports = {
-    addFreeHwid,
+    addFreeLicense,
 }

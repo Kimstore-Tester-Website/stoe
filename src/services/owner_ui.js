@@ -79,10 +79,10 @@ function buildControlPanel(products, statusMessage = '') {
                 description: 'Manage user balances and accounts',
             },
             {
-                label: 'HWID Management',
-                value: 'nav_hwid',
+                label: 'License Identity Management',
+                value: 'nav_licenseIdentity',
                 emoji: config.emoji.verify,
-                description: 'Search buyers and manage Script Product HWIDs',
+                description: 'Search buyers and manage Script Product License Identities',
             },
             {
                 label: 'Send Panels',
@@ -384,12 +384,12 @@ function buildUserPickView(action) {
     }
 }
 
-function buildHwidUserSearchView() {
+function buildLicenseUserSearchView() {
     const embed = new EmbedBuilder()
         .setColor(config.colors.info)
-        .setTitle(`${config.emoji.verify} HWID Management`)
+        .setTitle(`${config.emoji.verify} License Identity Management`)
         .setDescription(
-            `${config.emoji.arrow} Select the buyer to manage their Script Product HWID.`
+            `${config.emoji.arrow} Select the buyer to manage their Script Product License Identity.`
         )
 
     return {
@@ -397,7 +397,7 @@ function buildHwidUserSearchView() {
         components: [
             new ActionRowBuilder().addComponents(
                 new UserSelectMenuBuilder()
-                    .setCustomId('ctrl_hwid_user')
+                    .setCustomId('ctrl_licenseIdentity_user')
                     .setPlaceholder('Search buyer by Discord username or ID')
                     .setMinValues(1)
                     .setMaxValues(1)
@@ -406,9 +406,9 @@ function buildHwidUserSearchView() {
     }
 }
 
-function buildHwidProductPickView(user, products) {
+function buildLicenseProductPickView(user, products) {
     const menu = new StringSelectMenuBuilder()
-        .setCustomId(`ctrl_hwid_product:${user.discordId}`)
+        .setCustomId(`ctrl_licenseIdentity_product:${user.discordId}`)
         .setPlaceholder('Select the Script Product')
         .setMinValues(1)
         .setMaxValues(1)
@@ -422,7 +422,7 @@ function buildHwidProductPickView(user, products) {
     } else {
         menu.addOptions({
             label: 'No purchased Script Products found',
-            value: 'hwid_none',
+            value: 'licenseIdentity_none',
             emoji: config.emoji.warning,
         })
 
@@ -431,7 +431,7 @@ function buildHwidProductPickView(user, products) {
 
     const embed = new EmbedBuilder()
         .setColor(config.colors.info)
-        .setTitle(`${config.emoji.verify} HWID Management`)
+        .setTitle(`${config.emoji.verify} License Identity Management`)
         .setDescription([
             `${config.emoji.user} Discord ID: **${user.discordId}**`,
             `${config.emoji.arrow} Username: **${String(user.discordTag || 'Unknown').slice(0, 80)}**`,
@@ -443,42 +443,42 @@ function buildHwidProductPickView(user, products) {
         embeds: [embed],
         components: [
             new ActionRowBuilder().addComponents(menu),
-            buildBackButton('ctrl_hwid_search', 'Back to User Search'),
+            buildBackButton('ctrl_licenseIdentity_search', 'Back to User Search'),
         ],
     }
 }
 
-function buildOwnerHwidDetail(user, product, access, statusMessage = '') {
+function buildOwnerLicenseDetail(user, product, access, statusMessage = '') {
     const embed = new EmbedBuilder()
         .setColor(config.colors.info)
-        .setTitle(`${config.emoji.verify} HWID Management`)
+        .setTitle(`${config.emoji.verify} License Identity Management`)
         .setDescription([
             statusMessage,
             `${config.emoji.user} Discord ID: **${user.discordId}**`,
             `${config.emoji.arrow} Username: **${String(user.discordTag || 'Unknown').slice(0, 80)}**`,
             `${config.emoji.arrow} Product Script: **${product.name}**`,
-            `${config.emoji.arrow} Current HWID: ${access?.hwidNormalized ? `\`${access.hwidNormalized}\`` : '**Not registered**'}`,
+            `${config.emoji.arrow} Current License Identity: ${access?.licenseIdentity ? `\`${access.licenseIdentity}\`` : '**Not registered**'}`,
         ].filter(Boolean).join('\n'))
 
     const buttons = []
 
-    if (access?.hwidNormalized) {
+    if (access?.licenseIdentity) {
         buttons.push(
             new ButtonBuilder()
-                .setCustomId(`ctrl_hwid_change:${user.discordId}:${product.productId}`)
-                .setLabel('Change HWID')
+                .setCustomId(`ctrl_licenseIdentity_change:${user.discordId}:${product.productId}`)
+                .setLabel('Change License Identity')
                 .setStyle(ButtonStyle.Primary),
 
             new ButtonBuilder()
-                .setCustomId(`ctrl_hwid_remove:${user.discordId}:${product.productId}`)
-                .setLabel('Remove HWID')
+                .setCustomId(`ctrl_licenseIdentity_remove:${user.discordId}:${product.productId}`)
+                .setLabel('Remove License Identity')
                 .setStyle(ButtonStyle.Danger)
         )
     } else {
         buttons.push(
             new ButtonBuilder()
-                .setCustomId(`ctrl_hwid_add:${user.discordId}:${product.productId}`)
-                .setLabel('Add HWID')
+                .setCustomId(`ctrl_licenseIdentity_add:${user.discordId}:${product.productId}`)
+                .setLabel('Add License Identity')
                 .setStyle(ButtonStyle.Success)
         )
     }
@@ -487,21 +487,21 @@ function buildOwnerHwidDetail(user, product, access, statusMessage = '') {
         embeds: [embed],
         components: [
             new ActionRowBuilder().addComponents(buttons),
-            buildBackButton(`ctrl_hwid_userback:${user.discordId}`, 'Back to Script Products'),
+            buildBackButton(`ctrl_licenseIdentity_userback:${user.discordId}`, 'Back to Script Products'),
         ],
     }
 }
 
-function buildHwidRemoveConfirm(discordId, productId, hwid) {
+function buildLicenseRemoveConfirm(discordId, productId, licenseIdentity) {
     const embed = new EmbedBuilder()
         .setColor(config.colors.warning)
-        .setTitle(`${config.emoji.warning} Confirm HWID Removal`)
+        .setTitle(`${config.emoji.warning} Confirm License Identity Removal`)
         .setDescription([
             `${config.emoji.user} Buyer: **${discordId}**`,
             `${config.emoji.blue_crown} Product Script: **${productId}**`,
-            `${config.emoji.verify} Current HWID: \`${hwid}\``,
+            `${config.emoji.verify} Current License Identity: \`${licenseIdentity}\``,
             '',
-            `${config.emoji.error} This removes the active HWID binding. The buyer lifetime Free Add entitlement will not be restored.`,
+            `${config.emoji.error} This removes the active License Identity binding. The buyer lifetime Free Add entitlement will not be restored.`,
             '',
             `${config.emoji.arrow} Confirm this action?`,
         ].join('\n'))
@@ -511,12 +511,12 @@ function buildHwidRemoveConfirm(discordId, productId, hwid) {
         components: [
             new ActionRowBuilder().addComponents(
                 new ButtonBuilder()
-                    .setCustomId(`ctrl_hwid_remove_yes:${discordId}:${productId}`)
+                    .setCustomId(`ctrl_licenseIdentity_remove_yes:${discordId}:${productId}`)
                     .setLabel('Confirm Remove')
                     .setStyle(ButtonStyle.Danger),
 
                 new ButtonBuilder()
-                    .setCustomId(`ctrl_hwid_remove_no:${discordId}:${productId}`)
+                    .setCustomId(`ctrl_licenseIdentity_remove_no:${discordId}:${productId}`)
                     .setLabel('Cancel')
                     .setStyle(ButtonStyle.Secondary)
             ),
@@ -773,10 +773,10 @@ module.exports = {
     buildProductMenu,
     buildUsersView,
     buildUserPickView,
-    buildHwidUserSearchView,
-    buildHwidProductPickView,
-    buildOwnerHwidDetail,
-    buildHwidRemoveConfirm,
+    buildLicenseUserSearchView,
+    buildLicenseProductPickView,
+    buildOwnerLicenseDetail,
+    buildLicenseRemoveConfirm,
     buildSendPanelsMenu,
     buildProductOverviewText,
     buildProductOverviewView,

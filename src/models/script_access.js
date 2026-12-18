@@ -17,17 +17,10 @@ const scriptAccessSchema = new mongoose.Schema({
         trim: true,
     },
 
-    hwid: {
+    licenseIdentity: {
         type: String,
         default: null,
-        trim: true,
-    },
-
-    hwidNormalized: {
-        type: String,
-        default: null,
-        lowercase: true,
-        trim: true,
+        match: /^[0-9a-f]{64}$/,
     },
 
     originalPurchasePriceIDR: {
@@ -84,37 +77,33 @@ scriptAccessSchema.index(
 )
 
 scriptAccessSchema.index(
-    { productId: 1, hwidNormalized: 1 },
+    { productId: 1, licenseIdentity: 1 },
     {
         unique: true,
-        name: 'uniq_script_hwid_per_product',
+        name: 'uniq_script_license_identity_per_product',
         partialFilterExpression: {
-            hwidNormalized: { $type: 'string' },
+            licenseIdentity: { $type: 'string' },
         },
     }
 )
 
 
 scriptAccessSchema.index(
-    { hwidNormalized: 1 },
+    { licenseIdentity: 1 },
     {
-        name: 'idx_active_hwid_count',
+        name: 'idx_active_license_identity_count',
         partialFilterExpression: {
-            hwidNormalized: { $type: 'string' },
+            licenseIdentity: { $type: 'string' },
         },
     }
 )
 
 scriptAccessSchema.pre('validate', function (next) {
-    if (typeof this.hwid === 'string') {
-        const normalized = this.hwid.trim().toLowerCase()
-        this.hwid = normalized || null
-        this.hwidNormalized = normalized || null
-    } else {
-        this.hwid = null
-        this.hwidNormalized = null
+    if (this.licenseIdentity == null) {
+        this.licenseIdentity = null
+    } else if (typeof this.licenseIdentity !== 'string' || !/^[0-9a-f]{64}$/.test(this.licenseIdentity)) {
+        this.invalidate('licenseIdentity', 'License Identity must be a lowercase 64-character SHA-256 hex digest.')
     }
-
     next()
 })
 

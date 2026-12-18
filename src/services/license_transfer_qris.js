@@ -4,7 +4,7 @@ const { AttachmentBuilder } = require('discord.js')
 
 const User = require('../models/user')
 const ScriptAccess = require('../models/script_access')
-const HwidChangePayment = require('../models/hwid_change_payment')
+const LicenseTransferPayment = require('../models/license_transfer_payment')
 
 const config = require('../config')
 const fintar = require('./fintar')
@@ -12,17 +12,17 @@ const settings = require('./settings')
 const { formatIDR, formatProductPrice } = require('./currency')
 
 const {
-    HwidError,
-    normalizeHwid,
+    LicenseError,
+    normalizeLicenseIdentity,
     getScriptProduct,
     assertBuyerRole,
     calculateChangePrice,
     assertNoUnresolvedManualReview,
-} = require('./hwid')
+} = require('./license')
 
-async function createHwidChangeQris(interaction, productId, newHwid, verifiedMember) {
+async function createLicenseTransferQris(interaction, productId, newLicense, verifiedMember) {
     const discordId = interaction.user.id
-    const transactionId = `HWID-${interaction.id}`
+    const transactionId = `LICENSE-${interaction.id}`
 
     if (
         !config.fintarApiKey ||
@@ -32,7 +32,7 @@ async function createHwidChangeQris(interaction, productId, newHwid, verifiedMem
         return { error: 'qris_not_configured' }
     }
 
-    const normalizedHwid = normalizeHwid(newHwid)
+    const normalizedLicense = normalizeLicenseIdentity(newLicense)
     const product = await getScriptProduct(productId)
 
     const member = verifiedMember || interaction.member
@@ -43,15 +43,15 @@ async function createHwidChangeQris(interaction, productId, newHwid, verifiedMem
     const access = await ScriptAccess.findOne({
         discordId,
         productId: product.productId,
-        hwidNormalized: { $type: 'string' },
+        licenseIdentity: { $type: 'string' },
     }).lean()
 
     if (!access) {
-        return { error: 'hwid_not_registered' }
+        return { error: 'licenseIdentity_not_registered' }
     }
 
-    if (access.hwidNormalized === normalizedHwid) {
-        return { error: 'same_hwid' }
+    if (access.licenseIdentity === normalizedLicense) {
+        return { error: 'same_licenseIdentity' }
     }
 
     const changePriceIDR = calculateChangePrice(
@@ -60,7 +60,7 @@ async function createHwidChangeQris(interaction, productId, newHwid, verifiedMem
 
     const activeRequestKey = `${discordId}:${product.productId}`
 
-    let request = await HwidChangePayment.findOne({
+    let request = await LicenseTransferPayment.findOne({
         transactionId,
     })
 
@@ -69,12 +69,12 @@ async function createHwidChangeQris(interaction, productId, newHwid, verifiedMem
             request.discordId !== discordId ||
             request.productId !== product.productId ||
             request.paymentMethod !== 'qris' ||
-            request.newHwidNormalized !== normalizedHwid
+            request.newLicenseIdentity !== normalizedLicense
         ) {
             return { error: 'duplicate' }
         }
     } else {
-        const existingActive = await HwidChangePayment.findOne({
+        const existingActive = await LicenseTransferPayment.findOne({
             activeRequestKey,
         })
 
@@ -85,7 +85,7 @@ async function createHwidChangeQris(interaction, productId, newHwid, verifiedMem
                 existingActive.paymentMethod === 'qris' &&
                 existingActive.paymentStatus === 'pending' &&
                 existingActive.applicationStatus === 'pending' &&
-                existingActive.newHwidNormalized === normalizedHwid
+                existingActive.newLicenseIdentity === normalizedLicense
 
             if (!canResume) {
                 return { error: 'active_payment_exists' }
@@ -100,15 +100,15 @@ async function createHwidChangeQris(interaction, productId, newHwid, verifiedMem
             }
 
             const externalId = `KS-${transactionId}`
-            const idempotencyKey = `kimstore-hwid-qris-${transactionId}`
+            const idempotencyKey = `kimstore-license-qris-${transactionId}`
 
             const payload = {
                 order_items: [{
-                    name: `HWID Change - ${product.name}`,
+                    name: `License Identity change - ${product.name}`,
                     price: changePriceIDR,
                     quantity: 1,
                 }],
-                description: `Kim Store HWID Change: ${product.name}`,
+                description: `Kim Store License Identity change: ${product.name}`,
                 external_id: externalId,
                 payment_methods: ['qris'],
                 fee_bearer: 'customer',
@@ -122,12 +122,12 @@ async function createHwidChangeQris(interaction, productId, newHwid, verifiedMem
             const rawBody = JSON.stringify(payload)
 
             try {
-                [request] = await HwidChangePayment.create([{
+                [request] = await LicenseTransferPayment.create([{
                     transactionId,
                     discordId,
                     productId: product.productId,
-                    oldHwidNormalized: access.hwidNormalized,
-                    newHwidNormalized: normalizedHwid,
+                    oldLicenseIdentity: access.licenseIdentity,
+                    newLicenseIdentity: normalizedLicense,
                     originalPurchasePriceIDR:
                         access.originalPurchasePriceIDR,
                     taxRate: 0.3,
@@ -187,7 +187,7 @@ async function createHwidChangeQris(interaction, productId, newHwid, verifiedMem
                 ![408, 409, 425, 429].includes(error.status)
 
             if (permanentClientError) {
-                await HwidChangePayment.updateOne(
+                await LicenseTransferPayment.updateOne(
                     {
                         _id: request._id,
                         paymentStatus: 'pending',
@@ -204,7 +204,7 @@ async function createHwidChangeQris(interaction, productId, newHwid, verifiedMem
                     }
                 )
             } else {
-                await HwidChangePayment.updateOne(
+                await LicenseTransferPayment.updateOne(
                     {
                         _id: request._id,
                         paymentStatus: 'pending',
@@ -219,7 +219,7 @@ async function createHwidChangeQris(interaction, productId, newHwid, verifiedMem
                 )
             }
 
-            console.error('[HWID QRIS] Fintar create failed:', error)
+            console.error('[LICENSE QRIS] Fintar create failed:', error)
 
             return { error: 'fintar_create_failed' }
         }
@@ -255,7 +255,7 @@ async function createHwidChangeQris(interaction, productId, newHwid, verifiedMem
                         ? new Date(Date.now() + 3 * 60 * 1000)
                         : null
 
-            await HwidChangePayment.updateOne(
+            await LicenseTransferPayment.updateOne(
                 {
                     _id: request._id,
                     paymentStatus: 'pending',
@@ -277,7 +277,7 @@ async function createHwidChangeQris(interaction, productId, newHwid, verifiedMem
                             ? { fintarFeeIDR: Number(transaction.fee) }
                             : {}),
                         lastError:
-                            'Fintar response failed QRIS/live/customer-fee/amount validation. Owner review is required before another HWID payment can be created.',
+                            'Fintar response failed QRIS/live/customer-fee/amount validation. Owner review is required before another LICENSE payment can be created.',
                         updatedAt: new Date(),
                     },
                 }
@@ -286,7 +286,7 @@ async function createHwidChangeQris(interaction, productId, newHwid, verifiedMem
             return { error: 'fintar_invalid_response' }
         }
 
-        const saved = await HwidChangePayment.findOneAndUpdate(
+        const saved = await LicenseTransferPayment.findOneAndUpdate(
             {
                 _id: request._id,
                 paymentStatus: 'pending',
@@ -329,11 +329,11 @@ async function createHwidChangeQris(interaction, productId, newHwid, verifiedMem
         _id: access._id,
         discordId,
         productId: product.productId,
-        hwidNormalized: access.hwidNormalized,
+        licenseIdentity: access.licenseIdentity,
     }).lean()
 
     if (!latestAccess) {
-        return { error: 'hwid_state_changed' }
+        return { error: 'licenseIdentity_state_changed' }
     }
 
     const qrBuffer = await fintar.generateQrImage(
@@ -341,7 +341,7 @@ async function createHwidChangeQris(interaction, productId, newHwid, verifiedMem
     )
 
     const attachment = new AttachmentBuilder(qrBuffer, {
-        name: `kimstore-hwid-${interaction.id}.png`,
+        name: `kimstore-license-${interaction.id}.png`,
     })
 
     const expiryText = new Date(
@@ -353,9 +353,9 @@ async function createHwidChangeQris(interaction, productId, newHwid, verifiedMem
     })
 
     const dmContent = [
-        `${config.emoji.verify} **Kim Store HWID Change Payment**`,
+        `${config.emoji.verify} **Kim Store License Identity change Payment**`,
         '',
-        `${config.emoji.arrow} Product HWID: **${product.name}**`,
+        `${config.emoji.arrow} Product License Identity: **${product.name}**`,
         `${config.emoji.arrow} Original script price: **${formatProductPrice(request.originalPurchasePriceIDR, settings.getSync('gtid_buy_rate_dl', 0))}**`,
         `${config.emoji.arrow} Change tax: **30%**`,
         `${config.emoji.arrow} Change price: **${formatProductPrice(request.changePriceIDR, settings.getSync('gtid_buy_rate_dl', 0))}**`,
@@ -364,7 +364,7 @@ async function createHwidChangeQris(interaction, productId, newHwid, verifiedMem
         `${config.emoji.arrow} Order ID: \`${request.transactionId}\``,
         `${config.emoji.arrow} Expires: **${expiryText} WIB**`,
         '',
-        `${config.emoji.loading} Scan the QR image above to confirm your HWID Change.`,
+        `${config.emoji.loading} Scan the QR image above to confirm your License Identity change.`,
     ].join('\n')
 
     if (request.qrisDmMessageId) {
@@ -378,7 +378,7 @@ async function createHwidChangeQris(interaction, productId, newHwid, verifiedMem
     const attemptId = crypto.randomUUID()
     const staleBefore = new Date(Date.now() - 10 * 60 * 1000)
 
-    const claimed = await HwidChangePayment.findOneAndUpdate(
+    const claimed = await LicenseTransferPayment.findOneAndUpdate(
         {
             _id: request._id,
             paymentStatus: 'pending',
@@ -401,7 +401,7 @@ async function createHwidChangeQris(interaction, productId, newHwid, verifiedMem
     )
 
     if (!claimed) {
-        const latest = await HwidChangePayment.findById(request._id)
+        const latest = await LicenseTransferPayment.findById(request._id)
 
         return {
             ok: true,
@@ -412,7 +412,7 @@ async function createHwidChangeQris(interaction, productId, newHwid, verifiedMem
     }
 
     try {
-        const beforeSend = await HwidChangePayment.exists({
+        const beforeSend = await LicenseTransferPayment.exists({
             _id: request._id,
             paymentStatus: 'pending',
             qrisDmAttemptId: attemptId,
@@ -427,7 +427,7 @@ async function createHwidChangeQris(interaction, productId, newHwid, verifiedMem
             files: [attachment],
         })
 
-        const saved = await HwidChangePayment.updateOne(
+        const saved = await LicenseTransferPayment.updateOne(
             {
                 _id: request._id,
                 qrisDmAttemptId: attemptId,
@@ -446,17 +446,17 @@ async function createHwidChangeQris(interaction, productId, newHwid, verifiedMem
 
         if (saved.matchedCount !== 1) {
             throw new Error(
-                'HWID QRIS DM claim was lost before message tracking was saved'
+                'LICENSE QRIS DM claim was lost before message tracking was saved'
             )
         }
 
         return {
             ok: true,
             dmSent: true,
-            request: await HwidChangePayment.findById(request._id),
+            request: await LicenseTransferPayment.findById(request._id),
         }
     } catch (error) {
-        await HwidChangePayment.updateOne(
+        await LicenseTransferPayment.updateOne(
             {
                 _id: request._id,
                 qrisDmAttemptId: attemptId,
@@ -469,7 +469,7 @@ async function createHwidChangeQris(interaction, productId, newHwid, verifiedMem
         ).catch(() => {})
 
         console.error(
-            '[HWID QRIS] Buyer DM failed:',
+            '[LICENSE QRIS] Buyer DM failed:',
             discordId,
             error
         )
@@ -484,5 +484,5 @@ async function createHwidChangeQris(interaction, productId, newHwid, verifiedMem
 }
 
 module.exports = {
-    createHwidChangeQris,
+    createLicenseTransferQris,
 }

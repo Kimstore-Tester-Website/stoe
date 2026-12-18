@@ -2,14 +2,14 @@
 const mongoose = require('mongoose')
 
 const ScriptAccess = require('../models/script_access')
-const HwidChangePayment = require('../models/hwid_change_payment')
-const { updateHwidQrisDmStatus } = require('./hwid_qris_dm_status')
-const { logHwidActivity } = require('./hwid_logs')
-const { refreshBuyerHwidPanel } = require('./hwid_buyer_ui')
+const LicenseTransferPayment = require('../models/license_transfer_payment')
+const { updateLicenseTransferQrisDmStatus } = require('./license_transfer_qris_dm_status')
+const { logLicenseActivity } = require('./license_logs')
+const { refreshBuyerLicensePanel } = require('./license_buyer_ui')
 
-function validateHwidPayment(request, payment) {
+function validateLicensePayment(request, payment) {
     if (!request) {
-        throw new Error('HWID QRIS payment not found')
+        throw new Error('LICENSE QRIS payment not found')
     }
 
     if (
@@ -17,7 +17,7 @@ function validateHwidPayment(request, payment) {
         request.fintarExternalId !== payment.externalId ||
         request.fintarTransactionId !== payment.paymentRequestId
     ) {
-        throw new Error('HWID Fintar transaction reference mismatch')
+        throw new Error('LICENSE Fintar transaction reference mismatch')
     }
 
     if (
@@ -28,14 +28,14 @@ function validateHwidPayment(request, payment) {
         payment.fee !== request.fintarFeeIDR ||
         payment.amount !== payment.net + payment.fee
     ) {
-        throw new Error('HWID Fintar payment amount mismatch')
+        throw new Error('LICENSE Fintar payment amount mismatch')
     }
 
     return true
 }
 
-async function findHwidChangePayment(payment) {
-    const request = await HwidChangePayment.findOne({
+async function findLicenseTransferPayment(payment) {
+    const request = await LicenseTransferPayment.findOne({
         paymentMethod: 'qris',
         $or: [
             { fintarTransactionId: payment.paymentRequestId },
@@ -47,13 +47,13 @@ async function findHwidChangePayment(payment) {
         return null
     }
 
-    validateHwidPayment(request, payment)
+    validateLicensePayment(request, payment)
 
     return request
 }
 
 async function markPaidForManualReview(request, reason) {
-    await HwidChangePayment.updateOne(
+    await LicenseTransferPayment.updateOne(
         {
             _id: request._id,
             paymentStatus: { $ne: 'paid' },
@@ -79,7 +79,7 @@ async function markPaidForManualReview(request, reason) {
     }
 }
 
-async function processPaidHwidChange(request, client) {
+async function processPaidLicenseChange(request, client) {
     if (
         request.paymentStatus === 'paid' &&
         request.applicationStatus === 'applied'
@@ -110,12 +110,12 @@ async function processPaidHwidChange(request, client) {
         await session.withTransaction(async () => {
             outcome = null
 
-            const current = await HwidChangePayment.findById(
+            const current = await LicenseTransferPayment.findById(
                 request._id
             ).session(session)
 
             if (!current) {
-                throw new Error('HWID payment record disappeared')
+                throw new Error('LICENSE payment record disappeared')
             }
 
             const currentAccess = await ScriptAccess.findOne({
@@ -123,8 +123,8 @@ async function processPaidHwidChange(request, client) {
                 productId: current.productId,
             }).session(session)
 
-            if (currentAccess?.hwidNormalized === current.newHwidNormalized) {
-                const alreadyFulfilled = await HwidChangePayment.updateOne(
+            if (currentAccess?.licenseIdentity === current.newLicenseIdentity) {
+                const alreadyFulfilled = await LicenseTransferPayment.updateOne(
                     {
                         _id: current._id,
                         paymentStatus: { $ne: 'paid' },
@@ -160,7 +160,7 @@ async function processPaidHwidChange(request, client) {
             const activeRequestKey =
                 `${current.discordId}:${current.productId}`
 
-            const newerActiveRequest = await HwidChangePayment.findOne({
+            const newerActiveRequest = await LicenseTransferPayment.findOne({
                 _id: { $ne: current._id },
                 discordId: current.discordId,
                 productId: current.productId,
@@ -179,7 +179,7 @@ async function processPaidHwidChange(request, client) {
                 Boolean(newerActiveRequest)
 
             if (ownerResolvedLatePayment || latePaymentWithNewerRequest) {
-                const reopened = await HwidChangePayment.updateOne(
+                const reopened = await LicenseTransferPayment.updateOne(
                     {
                         _id: current._id,
                         paymentStatus: current.paymentStatus,
@@ -194,7 +194,7 @@ async function processPaidHwidChange(request, client) {
                             manualReviewResolvedAt: null,
                             manualReviewResolvedBy: null,
                             manualReviewResolution: null,
-                            lastError: 'Fintar confirmed a late payment while the HWID request had already been closed or superseded. Owner review is required.',
+                            lastError: 'Fintar confirmed a late payment while the LICENSE request had already been closed or superseded. Owner review is required.',
                             updatedAt: now,
                         },
                     },
@@ -205,7 +205,7 @@ async function processPaidHwidChange(request, client) {
                     let displaced = null
 
                     if (newerActiveRequest) {
-                        displaced = await HwidChangePayment.findOneAndUpdate(
+                        displaced = await LicenseTransferPayment.findOneAndUpdate(
                             {
                                 _id: newerActiveRequest._id,
                                 activeRequestKey,
@@ -271,19 +271,19 @@ async function processPaidHwidChange(request, client) {
                 current.fintarTransactionId !== request.fintarTransactionId ||
                 current.fintarExternalId !== request.fintarExternalId
             ) {
-                throw new Error('HWID payment reference changed')
+                throw new Error('LICENSE payment reference changed')
             }
 
             const updatedAccess = await ScriptAccess.findOneAndUpdate(
                 {
                     discordId: current.discordId,
                     productId: current.productId,
-                    hwidNormalized: current.oldHwidNormalized,
+                    licenseIdentity: current.oldLicenseIdentity,
                 },
                 {
                     $set: {
-                        hwid: current.newHwidNormalized,
-                        hwidNormalized: current.newHwidNormalized,
+                        licenseIdentity: current.newLicenseIdentity,
+                        licenseIdentity: current.newLicenseIdentity,
                         lastChangedAt: now,
                         updatedAt: now,
                     },
@@ -295,7 +295,7 @@ async function processPaidHwidChange(request, client) {
             )
 
             if (!updatedAccess) {
-                await HwidChangePayment.updateOne(
+                await LicenseTransferPayment.updateOne(
                     {
                         _id: current._id,
                         paymentStatus: { $ne: 'paid' },
@@ -309,7 +309,7 @@ async function processPaidHwidChange(request, client) {
                             manualReviewResolvedBy: null,
                             manualReviewResolution: null,
                             lastError:
-                                'Payment succeeded, but the original HWID binding was no longer active. Owner review is required.',
+                                'Payment succeeded, but the original LICENSE binding was no longer active. Owner review is required.',
                             updatedAt: now,
                         },
                     },
@@ -324,7 +324,7 @@ async function processPaidHwidChange(request, client) {
                 return
             }
 
-            const completed = await HwidChangePayment.updateOne(
+            const completed = await LicenseTransferPayment.updateOne(
                 {
                     _id: current._id,
                     paymentStatus: { $ne: 'paid' },
@@ -349,7 +349,7 @@ async function processPaidHwidChange(request, client) {
 
             if (completed.modifiedCount !== 1) {
                 throw new Error(
-                    'Unable to persist HWID payment completion'
+                    'Unable to persist LICENSE payment completion'
                 )
             }
 
@@ -364,22 +364,22 @@ async function processPaidHwidChange(request, client) {
         })
 
         if (!outcome) {
-            throw new Error('HWID payment processing returned no result')
+            throw new Error('LICENSE payment processing returned no result')
         }
 
         if (outcome.displacedRequestId) {
-            const displaced = await HwidChangePayment.findById(
+            const displaced = await LicenseTransferPayment.findById(
                 outcome.displacedRequestId
             )
 
             if (displaced) {
-                await updateHwidQrisDmStatus(client, displaced)
-                await logHwidActivity(client, {
+                await updateLicenseTransferQrisDmStatus(client, displaced)
+                await logLicenseActivity(client, {
                     action: 'REQUEST PAUSED',
                     actorType: 'System',
                     discordId: displaced.discordId,
                     productId: displaced.productId,
-                    hwid: displaced.newHwidNormalized,
+                    licenseIdentity: displaced.newLicenseIdentity,
                     paymentMethod: displaced.paymentMethod.toUpperCase(),
                     taxRate: displaced.taxRate,
                     changePriceIDR: displaced.changePriceIDR,
@@ -394,7 +394,7 @@ async function processPaidHwidChange(request, client) {
         if (error?.code === 11000) {
             return markPaidForManualReview(
                 request,
-                'Payment succeeded, but the requested HWID is already registered for this Script Product. Owner review is required.'
+                'Payment succeeded, but the requested LICENSE is already registered for this Script Product. Owner review is required.'
             )
         }
 
@@ -404,8 +404,8 @@ async function processPaidHwidChange(request, client) {
     }
 }
 
-async function processHwidChangeWebhook(event, payment, client) {
-    const request = await findHwidChangePayment(payment)
+async function processLicenseTransferWebhook(event, payment, client) {
+    const request = await findLicenseTransferPayment(payment)
 
     if (!request) {
         return {
@@ -414,7 +414,7 @@ async function processHwidChangeWebhook(event, payment, client) {
     }
 
     if (event.livemode !== true) {
-        throw new Error('Rejected non-live HWID Fintar event')
+        throw new Error('Rejected non-live LICENSE Fintar event')
     }
 
     const expectedStatuses = {
@@ -430,26 +430,26 @@ async function processHwidChangeWebhook(event, payment, client) {
         (payment.status && !allowedStatuses.includes(payment.status))
     ) {
         throw new Error(
-            `HWID Fintar event/status mismatch: ${event.type} with ${payment.status}`
+            `LICENSE Fintar event/status mismatch: ${event.type} with ${payment.status}`
         )
     }
 
     const isPaid = event.type === 'payment.paid'
 
     if (isPaid) {
-        const result = await processPaidHwidChange(request, client)
-        const latest = await HwidChangePayment.findById(request._id)
-        await updateHwidQrisDmStatus(client, latest || request)
+        const result = await processPaidLicenseChange(request, client)
+        const latest = await LicenseTransferPayment.findById(request._id)
+        await updateLicenseTransferQrisDmStatus(client, latest || request)
         if (result.applied) {
             const guildId = client?.guilds?.cache?.first()?.id
-            await refreshBuyerHwidPanel(client, guildId)
+            await refreshBuyerLicensePanel(client, guildId)
         }
-        if (!result.duplicate) await logHwidActivity(client, {
+        if (!result.duplicate) await logLicenseActivity(client, {
             action: 'CHANGE',
             actorType: 'System',
             discordId: request.discordId,
             productId: request.productId,
-            hwid: request.newHwidNormalized,
+            licenseIdentity: request.newLicenseIdentity,
             paymentMethod: 'QRIS',
             taxRate: request.taxRate,
             changePriceIDR: request.changePriceIDR,
@@ -471,7 +471,7 @@ async function processHwidChangeWebhook(event, payment, client) {
         event.type !== 'payment.expired' &&
         event.type !== 'payment.failed'
     ) {
-        throw new Error('Unsupported HWID payment event')
+        throw new Error('Unsupported LICENSE payment event')
     }
 
     const expectedStatus = event.type === 'payment.expired'
@@ -484,11 +484,11 @@ async function processHwidChangeWebhook(event, payment, client) {
         !(expectedStatus === 'expired' && payment.status === 'canceled')
     ) {
         throw new Error(
-            `Unexpected HWID ${event.type} payment status: ${payment.status}`
+            `Unexpected LICENSE ${event.type} payment status: ${payment.status}`
         )
     }
 
-    const terminal = await HwidChangePayment.updateOne(
+    const terminal = await LicenseTransferPayment.updateOne(
         {
             _id: request._id,
             paymentStatus: 'pending',
@@ -505,10 +505,10 @@ async function processHwidChangeWebhook(event, payment, client) {
         }
     )
 
-    const latest = await HwidChangePayment.findById(request._id)
+    const latest = await LicenseTransferPayment.findById(request._id)
 
     if (!latest) {
-        throw new Error('HWID payment record disappeared')
+        throw new Error('LICENSE payment record disappeared')
     }
 
     if (
@@ -516,17 +516,17 @@ async function processHwidChangeWebhook(event, payment, client) {
         latest.paymentStatus !== 'paid' &&
         !['expired', 'failed'].includes(latest.paymentStatus)
     ) {
-        throw new Error('Unable to persist HWID terminal payment state')
+        throw new Error('Unable to persist LICENSE terminal payment state')
     }
 
-    await updateHwidQrisDmStatus(client, latest)
+    await updateLicenseTransferQrisDmStatus(client, latest)
     if (terminal.modifiedCount === 1) {
-        await logHwidActivity(client, {
+        await logLicenseActivity(client, {
         action: latest.paymentStatus === 'expired' ? 'PAYMENT EXPIRED' : 'PAYMENT FAILED',
         actorType: 'System',
         discordId: latest.discordId,
         productId: latest.productId,
-        hwid: latest.newHwidNormalized,
+        licenseIdentity: latest.newLicenseIdentity,
         paymentMethod: 'QRIS',
         taxRate: latest.taxRate,
         changePriceIDR: latest.changePriceIDR,
@@ -543,6 +543,6 @@ async function processHwidChangeWebhook(event, payment, client) {
 }
 
 module.exports = {
-    findHwidChangePayment,
-    processHwidChangeWebhook,
+    findLicenseTransferPayment,
+    processLicenseTransferWebhook,
 }

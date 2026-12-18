@@ -10,26 +10,26 @@ const config = require('../config')
 const settings = require('../services/settings')
 const Product = require('../models/product')
 const ScriptAccess = require('../models/script_access')
-const HwidEntitlement = require('../models/hwid_entitlement')
-const HwidChangePayment = require('../models/hwid_change_payment')
+const LicenseEntitlement = require('../models/license_entitlement')
+const LicenseTransferPayment = require('../models/license_transfer_payment')
 
 const {
     getScriptProduct,
     assertBuyerRole,
     getBuyerScriptContext,
-    HwidError,
-} = require('../services/hwid')
-const { addFreeHwid } = require('../services/hwid_free_add')
-const { changeHwidWithLock } = require('../services/hwid_change_lock')
-const { createHwidChangeQris } = require('../services/hwid_change_qris')
+    LicenseError,
+} = require('../services/license')
+const { addFreeLicense } = require('../services/license_free_add')
+const { changeLicenseWithLock } = require('../services/license_transfer_lock')
+const { createLicenseTransferQris } = require('../services/license_transfer_qris')
 const { resetSelectMessage } = require('../services/interaction')
-const { logHwidActivity } = require('../services/hwid_logs')
+const { logLicenseActivity } = require('../services/license_logs')
 const { formatProductPrice } = require('../services/currency')
 const {
     buildBuyerManagement,
     buildBuyerPanelPayload,
-    refreshBuyerHwidPanel,
-} = require('../services/hwid_buyer_ui')
+    refreshBuyerLicensePanel,
+} = require('../services/license_buyer_ui')
 
 function productIdFrom(customId, prefix) {
     return customId.slice(prefix.length).trim().toLowerCase()
@@ -37,7 +37,7 @@ function productIdFrom(customId, prefix) {
 
 async function getMember(interaction) {
     if (!interaction.guild) {
-        throw new HwidError('GUILD_REQUIRED', 'Use this panel inside the Store Discord server.')
+        throw new LicenseError('GUILD_REQUIRED', 'Use this panel inside the Store Discord server.')
     }
 
     return interaction.guild.members.fetch({
@@ -49,7 +49,7 @@ async function getMember(interaction) {
 async function openBuyerProduct(interaction) {
     const productId = String(interaction.values?.[0] || '')
 
-    if (productId === 'hwid_none') {
+    if (productId === 'licenseIdentity_none') {
         return interaction.reply({
             content: 'There are no active Script Products.',
             flags: MessageFlags.Ephemeral,
@@ -67,14 +67,14 @@ async function openBuyerProduct(interaction) {
     const access = await ScriptAccess.findOne({
         discordId: interaction.user.id,
         productId: product.productId,
-        hwidNormalized: { $type: 'string' },
+        licenseIdentity: { $type: 'string' },
     }).lean()
 
     const [entitlement, activeRequest] = await Promise.all([
-        HwidEntitlement.findOne({
+        LicenseEntitlement.findOne({
             discordId: interaction.user.id,
         }).lean(),
-        HwidChangePayment.findOne({
+        LicenseTransferPayment.findOne({
             discordId: interaction.user.id,
             productId: product.productId,
             $or: [
@@ -96,26 +96,26 @@ async function openBuyerProduct(interaction) {
     })
 }
 
-function openHwidModal(interaction, kind, productId) {
+function openLicenseModal(interaction, kind, productId) {
     const labels = {
-        add: 'Enter your HWID',
-        lock: 'Enter your new HWID',
-        qris: 'Enter your new HWID',
+        add: 'Enter your License Identity (SHA-256)',
+        lock: 'Enter your new License Identity (SHA-256)',
+        qris: 'Enter your new License Identity (SHA-256)',
     }
 
     const modal = new ModalBuilder()
-        .setCustomId(`hwid_buyer_modal_${kind}_${productId}`)
-        .setTitle(kind === 'add' ? 'Register HWID' : 'Change HWID')
+        .setCustomId(`licenseIdentity_buyer_modal_${kind}_${productId}`)
+        .setTitle(kind === 'add' ? 'Register License Identity' : 'Change License Identity')
         .addComponents(
             new ActionRowBuilder().addComponents(
                 new TextInputBuilder()
-                    .setCustomId('hwid_value')
+                    .setCustomId('licenseIdentity_value')
                     .setLabel(labels[kind])
                     .setStyle(TextInputStyle.Short)
                     .setMinLength(8)
                     .setMaxLength(256)
                     .setRequired(true)
-                    .setPlaceholder('Enter your HWID')
+                    .setPlaceholder('Enter your License Identity (SHA-256)')
             )
         )
 
@@ -124,38 +124,38 @@ function openHwidModal(interaction, kind, productId) {
 
 function errorMessage(error) {
     const messages = {
-        INVALID_HWID: 'The HWID format is invalid.',
+        INVALID_LICENSE_IDENTITY: 'The License Identity must be a 64-character lowercase SHA-256 digest.',
         SCRIPT_NOT_FOUND: 'Script Product was not found.',
         ROLE_NOT_CONFIGURED: 'The Script Product buyer role is not configured. Contact the Store Owner.',
         MISSING_SCRIPT_ROLE: 'You do not have the required buyer role for this Script Product.',
         ORIGINAL_PURCHASE_NOT_FOUND: 'No valid paid and delivered purchase was found for this Script Product.',
-        SCRIPT_ACCESS_ALREADY_EXISTS: 'Your HWID is already registered for this Script Product.',
+        SCRIPT_ACCESS_ALREADY_EXISTS: 'Your License Identity is already registered for this Script Product.',
         FREE_ADD_ALREADY_USED: 'Your lifetime Free Add has already been used.',
-        HWID_ALREADY_REGISTERED: 'This HWID is already registered to another buyer for this Script Product.',
-        HWID_NOT_REGISTERED: 'No active HWID is registered for this Script Product.',
-        SAME_HWID: 'The new HWID is identical to your current HWID.',
+        LICENSE_ALREADY_REGISTERED: 'This License Identity is already registered to another buyer for this Script Product.',
+        LICENSE_NOT_REGISTERED: 'No active License Identity is registered for this Script Product.',
+        SAME_LICENSE: 'The new License Identity is identical to your current License Identity.',
         INSUFFICIENT_BALANCE: 'Your balance is insufficient.',
-        ACTIVE_REQUEST_EXISTS: 'An HWID Change request is already active. Wait for it to finish.',
+        ACTIVE_REQUEST_EXISTS: 'A License Identity change request is already active. Wait for it to finish.',
         INVALID_REQUEST_ID: 'The request could not be validated. Please try again.',
         RATE_UNAVAILABLE: 'The store exchange rate is unavailable. Contact the Store Owner.',
     }
 
-    return messages[error?.code] || error?.message || 'HWID request failed. Contact the Store Owner.'
+    return messages[error?.code] || error?.message || 'License Identity request failed. Contact the Store Owner.'
 }
 
-async function submitBuyerHwidModal(interaction) {
+async function submitBuyerLicenseModal(interaction) {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral })
 
     const match = interaction.customId.match(
-        /^hwid_buyer_modal_(add|lock|qris)_(.+)$/
+        /^licenseIdentity_buyer_modal_(add|lock|qris)_(.+)$/
     )
 
     if (!match) {
-        return interaction.editReply('Invalid HWID request.')
+        return interaction.editReply('Invalid LICENSE request.')
     }
 
     const [, kind, productId] = match
-    const hwid = interaction.fields.getTextInputValue('hwid_value').trim()
+    const licenseIdentity = interaction.fields.getTextInputValue('licenseIdentity_value').trim()
 
     try {
         const member = await getMember(interaction)
@@ -163,50 +163,50 @@ async function submitBuyerHwidModal(interaction) {
         assertBuyerRole(member, product)
 
         if (kind === 'add') {
-            const result = await addFreeHwid({
+            const result = await addFreeLicense({
                 discordId: interaction.user.id,
                 productId: product.productId,
                 member,
-                hwid,
+                licenseIdentity,
             })
 
-            await refreshBuyerHwidPanel(interaction.client, interaction.guild?.id)
+            await refreshBuyerLicensePanel(interaction.client, interaction.guild?.id)
 
-            await logHwidActivity(interaction.client, {
+            await logLicenseActivity(interaction.client, {
                 action: 'ADD',
                 actorType: 'Buyer',
                 actorId: interaction.user.id,
                 discordId: interaction.user.id,
                 productId: product.productId,
-                hwid,
+                licenseIdentity,
                 paymentMethod: 'FREE',
                 taxRate: 0,
                 status: 'SUCCESS',
             })
 
             return interaction.editReply(
-                `${config.emoji.success} Your HWID has been registered successfully. Lifetime Free Add has now been used.`
+                `${config.emoji.success} Your License Identity has been registered successfully. Lifetime Free Add has now been used.`
             )
         }
 
         if (kind === 'lock') {
-            const result = await changeHwidWithLock({
+            const result = await changeLicenseWithLock({
                 discordId: interaction.user.id,
                 productId: product.productId,
                 member,
-                newHwid: hwid,
+                newLicenseIdentity: licenseIdentity,
                 interactionId: interaction.id,
             })
 
-            await refreshBuyerHwidPanel(interaction.client, interaction.guild?.id)
+            await refreshBuyerLicensePanel(interaction.client, interaction.guild?.id)
 
-            await logHwidActivity(interaction.client, {
+            await logLicenseActivity(interaction.client, {
                 action: 'CHANGE',
                 actorType: 'Buyer',
                 actorId: interaction.user.id,
                 discordId: interaction.user.id,
                 productId: product.productId,
-                hwid,
+                licenseIdentity,
                 paymentMethod: 'LOCK',
                 taxRate: 0.3,
                 changePriceIDR: result.changePriceIDR,
@@ -214,29 +214,29 @@ async function submitBuyerHwidModal(interaction) {
             })
 
             return interaction.editReply(
-                `${config.emoji.success} HWID changed successfully.\n${config.emoji.arrow} Deducted: **${formatProductPrice(result.changePriceIDR, settings.getSync('gtid_buy_rate_dl', 0))}**.`
+                `${config.emoji.success} License Identity changed successfully.\n${config.emoji.arrow} Deducted: **${formatProductPrice(result.changePriceIDR, settings.getSync('gtid_buy_rate_dl', 0))}**.`
             )
         }
 
-        const result = await createHwidChangeQris(
+        const result = await createLicenseTransferQris(
             interaction,
             product.productId,
-            hwid,
+            licenseIdentity,
             member
         )
 
         if (result.error) {
             const errors = {
                 qris_not_configured: 'QRIS Live is not configured. Contact the Store Owner.',
-                hwid_not_registered: 'No active HWID is registered for this Script Product.',
-                same_hwid: 'The new HWID is identical to your current HWID.',
-                active_payment_exists: 'An HWID Change payment is already active. Check your Discord DMs.',
+                licenseIdentity_not_registered: 'No active License Identity is registered for this Script Product.',
+                same_licenseIdentity: 'The new License Identity is identical to your current License Identity.',
+                active_payment_exists: 'A License Identity change payment is already active. Check your Discord DMs.',
                 payment_not_pending: 'This payment request is no longer pending.',
                 fintar_create_failed: 'The payment request outcome is uncertain. Reopen the Buyer Control Panel and use Resume QRIS. Do not create a second payment.',
                 fintar_invalid_response: 'The payment provider returned an invalid response. Do not make a payment. Contact the Store Owner.',
                 payment_state_changed: 'The payment state changed. Contact the Store Owner before trying again.',
                 qris_expired: 'The QRIS payment has expired. Open the panel again to start a new request.',
-                hwid_state_changed: 'Your current HWID changed while this request was being created.',
+                licenseIdentity_state_changed: 'Your current License Identity changed while this request was being created.',
                 no_growid: 'Set your GrowID in the Store first before using QRIS.',
                 duplicate: 'This interaction has already been processed.',
             }
@@ -253,7 +253,7 @@ async function submitBuyerHwidModal(interaction) {
         }
 
         return interaction.editReply(
-            `${config.emoji.success} QRIS payment created.\n${config.emoji.arrow} Check your Discord DMs for the QR code. Your current HWID remains active until payment is verified.`
+            `${config.emoji.success} QRIS payment created.\n${config.emoji.arrow} Check your Discord DMs for the QR code. Your current License Identity remains active until payment is verified.`
         )
     } catch (error) {
         return interaction.editReply(
@@ -271,7 +271,7 @@ async function resumeBuyerQris(interaction, productId) {
         const product = await getScriptProduct(productId)
         assertBuyerRole(member, product)
 
-        const request = await HwidChangePayment.findOne({
+        const request = await LicenseTransferPayment.findOne({
             discordId: interaction.user.id,
             productId: product.productId,
             paymentMethod: 'qris',
@@ -286,10 +286,10 @@ async function resumeBuyerQris(interaction, productId) {
             )
         }
 
-        const result = await createHwidChangeQris(
+        const result = await createLicenseTransferQris(
             interaction,
             product.productId,
-            request.newHwidNormalized,
+            request.newLicenseIdentity,
             member
         )
 
@@ -299,7 +299,7 @@ async function resumeBuyerQris(interaction, productId) {
                 fintar_invalid_response: 'The provider response requires Owner review. Do not create another payment.',
                 qris_expired: 'The QRIS session has expired. Wait for payment reconciliation before starting another request.',
                 payment_state_changed: 'The payment state changed. Refresh the panel and contact the Store Owner if needed.',
-                active_payment_exists: 'Another HWID payment is active. Do not create a second payment.',
+                active_payment_exists: 'Another License Identity payment is active. Do not create a second payment.',
             }
 
             return interaction.editReply(
@@ -323,53 +323,53 @@ async function resumeBuyerQris(interaction, productId) {
     }
 }
 
-async function handleHwidInteraction(interaction) {
+async function handleLicenseInteraction(interaction) {
     try {
-        if (interaction.isStringSelectMenu() && interaction.customId === 'hwid_buyer_product') {
+        if (interaction.isStringSelectMenu() && interaction.customId === 'licenseIdentity_buyer_product') {
             return await openBuyerProduct(interaction)
         }
 
         if (interaction.isButton()) {
-            if (interaction.customId.startsWith('hwid_buyer_add_')) {
-                return openHwidModal(
+            if (interaction.customId.startsWith('licenseIdentity_buyer_add_')) {
+                return openLicenseModal(
                     interaction,
                     'add',
-                    productIdFrom(interaction.customId, 'hwid_buyer_add_')
+                    productIdFrom(interaction.customId, 'licenseIdentity_buyer_add_')
                 )
             }
 
-            if (interaction.customId.startsWith('hwid_buyer_change_lock_')) {
-                return openHwidModal(
+            if (interaction.customId.startsWith('licenseIdentity_buyer_change_lock_')) {
+                return openLicenseModal(
                     interaction,
                     'lock',
-                    productIdFrom(interaction.customId, 'hwid_buyer_change_lock_')
+                    productIdFrom(interaction.customId, 'licenseIdentity_buyer_change_lock_')
                 )
             }
 
-            if (interaction.customId.startsWith('hwid_buyer_change_qris_')) {
-                return openHwidModal(
+            if (interaction.customId.startsWith('licenseIdentity_buyer_change_qris_')) {
+                return openLicenseModal(
                     interaction,
                     'qris',
-                    productIdFrom(interaction.customId, 'hwid_buyer_change_qris_')
+                    productIdFrom(interaction.customId, 'licenseIdentity_buyer_change_qris_')
                 )
             }
 
-            if (interaction.customId.startsWith('hwid_buyer_resume_qris_')) {
+            if (interaction.customId.startsWith('licenseIdentity_buyer_resume_qris_')) {
                 return resumeBuyerQris(
                     interaction,
-                    productIdFrom(interaction.customId, 'hwid_buyer_resume_qris_')
+                    productIdFrom(interaction.customId, 'licenseIdentity_buyer_resume_qris_')
                 )
             }
         }
 
         if (
             interaction.isModalSubmit() &&
-            interaction.customId.startsWith('hwid_buyer_modal_')
+            interaction.customId.startsWith('licenseIdentity_buyer_modal_')
         ) {
-            return await submitBuyerHwidModal(interaction)
+            return await submitBuyerLicenseModal(interaction)
         }
     } catch (error) {
-        console.error('[HWID BUYER PANEL] Error:', error)
+        console.error('[LICENSE BUYER PANEL] Error:', error)
 
         const message = `${config.emoji.error} ${errorMessage(error)}`
 
@@ -389,5 +389,5 @@ async function handleHwidInteraction(interaction) {
 }
 
 module.exports = {
-    handleHwidInteraction,
+    handleLicenseInteraction,
 }

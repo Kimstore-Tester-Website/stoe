@@ -16,16 +16,16 @@ const config = require('../config')
 const Product = require('../models/product')
 const Purchase = require('../models/purchase')
 const ScriptAccess = require('../models/script_access')
-const HwidChangePayment = require('../models/hwid_change_payment')
+const LicenseTransferPayment = require('../models/license_transfer_payment')
 const User = require('../models/user')
 const PanelState = require('../models/panel_state')
 const mongoose = require('mongoose')
 
 const { isOwner } = require('../services/access')
-const { setOwnerHwid, removeOwnerHwid } = require('../services/hwid_owner')
-const { logHwidActivity } = require('../services/hwid_logs')
-const { refreshBuyerHwidPanel } = require('../services/hwid_buyer_ui')
-const { updateHwidQrisDmStatus } = require('../services/hwid_qris_dm_status')
+const { setOwnerLicense, removeOwnerLicense } = require('../services/license_owner')
+const { logLicenseActivity } = require('../services/license_logs')
+const { refreshBuyerLicensePanel } = require('../services/license_buyer_ui')
+const { updateLicenseTransferQrisDmStatus } = require('../services/license_transfer_qris_dm_status')
 const { getOrCreateUser, addBalance, removeBalance, escapeRegExp } = require('../services/store')
 const {
     listManualReview,
@@ -53,10 +53,10 @@ const {
     buildQrisListView,
     buildQrisDetail,
     buildUserInfoText,
-    buildHwidUserSearchView,
-    buildHwidProductPickView,
-    buildOwnerHwidDetail,
-    buildHwidRemoveConfirm,
+    buildLicenseUserSearchView,
+    buildLicenseProductPickView,
+    buildOwnerLicenseDetail,
+    buildLicenseRemoveConfirm,
 } = require('../services/owner_ui')
 
 const STORE_INTERVAL = 30
@@ -346,8 +346,8 @@ async function hubNav(interaction) {
         return present(interaction, buildUsersView())
     }
 
-    if (value === 'nav_hwid') {
-        return present(interaction, buildHwidUserSearchView())
+    if (value === 'nav_licenseIdentity') {
+        return present(interaction, buildLicenseUserSearchView())
     }
 
     if (value === 'nav_panels') {
@@ -2679,7 +2679,7 @@ async function submitRecoveryNote(interaction) {
 }
 
 
-async function loadOwnerHwidProducts(discordId) {
+async function loadOwnerLicenseProducts(discordId) {
     const [purchasedIds, accessIds] = await Promise.all([
         Purchase.distinct('productId', {
             discordId,
@@ -2698,38 +2698,38 @@ async function loadOwnerHwidProducts(discordId) {
     }).sort({ name: 1 })
 }
 
-async function openOwnerHwidSearch(interaction) {
-    return present(interaction, buildHwidUserSearchView())
+async function openOwnerLicenseSearch(interaction) {
+    return present(interaction, buildLicenseUserSearchView())
 }
 
-async function selectOwnerHwidUser(interaction) {
+async function selectOwnerLicenseUser(interaction) {
     const discordId = String(interaction.values?.[0] || '')
     const user = await User.findOne({ discordId })
 
     if (!user) {
         return present(
             interaction,
-            buildHwidUserSearchView()
+            buildLicenseUserSearchView()
         ).then(() => interaction.followUp({
             content: 'This Discord user has no Kim Store account.',
             flags: MessageFlags.Ephemeral,
         }))
     }
 
-    const products = await loadOwnerHwidProducts(discordId)
+    const products = await loadOwnerLicenseProducts(discordId)
 
     return present(
         interaction,
-        buildHwidProductPickView(user, products)
+        buildLicenseProductPickView(user, products)
     )
 }
 
-async function selectOwnerHwidProduct(interaction) {
-    const discordId = interaction.customId.slice('ctrl_hwid_product:'.length)
+async function selectOwnerLicenseProduct(interaction) {
+    const discordId = interaction.customId.slice('ctrl_licenseIdentity_product:'.length)
     const productId = String(interaction.values?.[0] || '')
 
-    if (productId === 'hwid_none' || !/^\d{17,20}$/.test(discordId)) {
-        return openOwnerHwidSearch(interaction)
+    if (productId === 'licenseIdentity_none' || !/^\d{17,20}$/.test(discordId)) {
+        return openOwnerLicenseSearch(interaction)
     }
 
     const [user, product, access] = await Promise.all([
@@ -2739,32 +2739,32 @@ async function selectOwnerHwidProduct(interaction) {
     ])
 
     if (!user || !product?.isScript) {
-        return present(interaction, buildHwidUserSearchView())
+        return present(interaction, buildLicenseUserSearchView())
     }
 
     return present(
         interaction,
-        buildOwnerHwidDetail(user, product, access)
+        buildOwnerLicenseDetail(user, product, access)
     )
 }
 
-async function returnOwnerHwidProducts(interaction) {
-    const discordId = interaction.customId.slice('ctrl_hwid_userback:'.length)
+async function returnOwnerLicenseProducts(interaction) {
+    const discordId = interaction.customId.slice('ctrl_licenseIdentity_userback:'.length)
     const user = await User.findOne({ discordId })
 
     if (!user) {
-        return openOwnerHwidSearch(interaction)
+        return openOwnerLicenseSearch(interaction)
     }
 
-    const products = await loadOwnerHwidProducts(discordId)
+    const products = await loadOwnerLicenseProducts(discordId)
 
     return present(
         interaction,
-        buildHwidProductPickView(user, products)
+        buildLicenseProductPickView(user, products)
     )
 }
 
-function parseOwnerHwidCustomId(customId, prefix) {
+function parseOwnerLicenseCustomId(customId, prefix) {
     const value = customId.slice(prefix.length)
     const parts = value.split(':')
 
@@ -2778,45 +2778,45 @@ function parseOwnerHwidCustomId(customId, prefix) {
     }
 }
 
-async function openOwnerHwidModal(interaction, action) {
-    const prefix = `ctrl_hwid_${action}:`
-    const parsed = parseOwnerHwidCustomId(interaction.customId, prefix)
+async function openOwnerLicenseModal(interaction, action) {
+    const prefix = `ctrl_licenseIdentity_${action}:`
+    const parsed = parseOwnerLicenseCustomId(interaction.customId, prefix)
 
     if (!parsed) {
         return interaction.reply({
-            content: 'Invalid HWID action reference.',
+            content: 'Invalid License Identity action reference.',
             flags: MessageFlags.Ephemeral,
         })
     }
 
     const title = action === 'add'
-        ? `${config.emoji.success} Add Buyer HWID`
-        : `${config.emoji.verify} Change Buyer HWID`
+        ? `${config.emoji.success} Add Buyer License Identity`
+        : `${config.emoji.verify} Change Buyer License Identity`
 
     return showModal(
         interaction,
-        `ctrl_m_hwid_${action}:${parsed.discordId}:${parsed.productId}`,
+        `ctrl_m_licenseIdentity_${action}:${parsed.discordId}:${parsed.productId}`,
         title,
         [
             textInput(
-                'hwid_value',
-                action === 'add' ? `${config.emoji.success} New HWID` : `${config.emoji.verify} Replacement HWID`,
+                'licenseIdentity_value',
+                action === 'add' ? `${config.emoji.success} New License Identity` : `${config.emoji.verify} Replacement License Identity`,
                 TextInputStyle.Short,
-                { placeholder: 'Enter HWID', maxLength: 256 }
+                { placeholder: 'Enter License Identity (64-character SHA-256)', maxLength: 64 }
             ),
         ]
     )
 }
 
-async function openOwnerHwidRemoveConfirm(interaction) {
-    const parsed = parseOwnerHwidCustomId(
+async function openOwnerLicenseRemoveConfirm(interaction) {
+    const parsed = parseOwnerLicenseCustomId(
         interaction.customId,
-        'ctrl_hwid_remove:'
+        'ctrl_licenseIdentity_remove:'
     )
 
     if (!parsed) {
         return interaction.reply({
-            content: 'Invalid HWID removal reference.',
+            content: 'Invalid License Identity removal reference.',
             flags: MessageFlags.Ephemeral,
         })
     }
@@ -2824,27 +2824,27 @@ async function openOwnerHwidRemoveConfirm(interaction) {
     const access = await ScriptAccess.findOne({
         discordId: parsed.discordId,
         productId: parsed.productId,
-        hwidNormalized: { $type: 'string' },
+        licenseIdentity: { $type: 'string' },
     }).lean()
 
     if (!access) {
         return interaction.reply({
-            content: 'No active HWID exists for this buyer and Script Product.',
+            content: 'No active License Identity exists for this buyer and Script Product.',
             flags: MessageFlags.Ephemeral,
         })
     }
 
     return present(
         interaction,
-        buildHwidRemoveConfirm(
+        buildLicenseRemoveConfirm(
             parsed.discordId,
             parsed.productId,
-            access.hwidNormalized
+            access.licenseIdentity
         )
     )
 }
 
-async function ownerHwidDetailPayload(interaction, discordId, productId, statusMessage = '') {
+async function ownerLicenseDetailPayload(interaction, discordId, productId, statusMessage = '') {
     const [user, product, access] = await Promise.all([
         User.findOne({ discordId }),
         findProduct(productId),
@@ -2859,18 +2859,18 @@ async function ownerHwidDetailPayload(interaction, discordId, productId, statusM
         }
     }
 
-    return buildOwnerHwidDetail(user, product, access, statusMessage)
+    return buildOwnerLicenseDetail(user, product, access, statusMessage)
 }
 
-async function confirmOwnerHwidRemove(interaction) {
-    const parsed = parseOwnerHwidCustomId(
+async function confirmOwnerLicenseRemove(interaction) {
+    const parsed = parseOwnerLicenseCustomId(
         interaction.customId,
-        'ctrl_hwid_remove_yes:'
+        'ctrl_licenseIdentity_remove_yes:'
     )
 
     if (!parsed) {
         return interaction.reply({
-            content: 'Invalid HWID removal reference.',
+            content: 'Invalid License Identity removal reference.',
             flags: MessageFlags.Ephemeral,
         })
     }
@@ -2878,8 +2878,8 @@ async function confirmOwnerHwidRemove(interaction) {
     await deferOwnerResponse(interaction)
 
     try {
-        const result = await removeOwnerHwid({ ...parsed, actorId: interaction.user.id })
-        const reviewed = await HwidChangePayment.findOne({
+        const result = await removeOwnerLicense({ ...parsed, actorId: interaction.user.id })
+        const reviewed = await LicenseTransferPayment.findOne({
             discordId: parsed.discordId,
             productId: parsed.productId,
             paymentMethod: 'qris',
@@ -2887,31 +2887,31 @@ async function confirmOwnerHwidRemove(interaction) {
             qrisDmChannelId: { $type: 'string' },
             qrisDmMessageId: { $type: 'string' },
         }).sort({ createdAt: -1 })
-        if (reviewed) await updateHwidQrisDmStatus(interaction.client, reviewed)
-        await refreshBuyerHwidPanel(interaction.client, interaction.guild?.id)
+        if (reviewed) await updateLicenseTransferQrisDmStatus(interaction.client, reviewed)
+        await refreshBuyerLicensePanel(interaction.client, interaction.guild?.id)
 
-        await logHwidActivity(interaction.client, {
+        await logLicenseActivity(interaction.client, {
             action: 'REMOVE',
             actorType: 'Owner',
             actorId: interaction.user.id,
             discordId: parsed.discordId,
             productId: parsed.productId,
-            hwid: result.oldHwid,
+            licenseIdentity: result.oldLicenseIdentity,
             paymentMethod: 'OWNER',
             taxRate: 0,
             status: 'SUCCESS',
         })
 
         return interaction.editReply(
-            await ownerHwidDetailPayload(
+            await ownerLicenseDetailPayload(
                 interaction,
                 parsed.discordId,
                 parsed.productId,
-                'HWID removed. Lifetime Free Add was not restored.'
+                'License Identity removed. Lifetime Free Add was not restored.'
             )
         )
     } catch (error) {
-        await logHwidActivity(interaction.client, {
+        await logLicenseActivity(interaction.client, {
             action: 'REMOVE',
             actorType: 'Owner',
             actorId: interaction.user.id,
@@ -2931,28 +2931,28 @@ async function confirmOwnerHwidRemove(interaction) {
     }
 }
 
-async function submitOwnerHwidModal(interaction, action) {
+async function submitOwnerLicenseModal(interaction, action) {
     await deferOwnerResponse(interaction)
 
-    const parsed = parseOwnerHwidCustomId(
+    const parsed = parseOwnerLicenseCustomId(
         interaction.customId,
-        `ctrl_m_hwid_${action}:`
+        `ctrl_m_licenseIdentity_${action}:`
     )
 
     if (!parsed) {
-        return interaction.editReply('Invalid HWID action reference.')
+        return interaction.editReply('Invalid License Identity action reference.')
     }
 
-    const hwid = interaction.fields.getTextInputValue('hwid_value').trim()
+    const licenseIdentity = interaction.fields.getTextInputValue('licenseIdentity_value').trim()
 
     try {
-        const result = await setOwnerHwid({
+        const result = await setOwnerLicense({
             ...parsed,
-            newHwid: hwid,
+            newLicenseIdentity: licenseIdentity,
             action,
             actorId: interaction.user.id,
         })
-        const reviewed = await HwidChangePayment.findOne({
+        const reviewed = await LicenseTransferPayment.findOne({
             discordId: parsed.discordId,
             productId: parsed.productId,
             paymentMethod: 'qris',
@@ -2960,37 +2960,37 @@ async function submitOwnerHwidModal(interaction, action) {
             qrisDmChannelId: { $type: 'string' },
             qrisDmMessageId: { $type: 'string' },
         }).sort({ createdAt: -1 })
-        if (reviewed) await updateHwidQrisDmStatus(interaction.client, reviewed)
-        await refreshBuyerHwidPanel(interaction.client, interaction.guild?.id)
+        if (reviewed) await updateLicenseTransferQrisDmStatus(interaction.client, reviewed)
+        await refreshBuyerLicensePanel(interaction.client, interaction.guild?.id)
 
-        await logHwidActivity(interaction.client, {
+        await logLicenseActivity(interaction.client, {
             action: action.toUpperCase(),
             actorType: 'Owner',
             actorId: interaction.user.id,
             discordId: parsed.discordId,
             productId: parsed.productId,
-            hwid,
+            licenseIdentity,
             paymentMethod: 'OWNER',
             taxRate: 0,
             status: 'SUCCESS',
         })
 
         return interaction.editReply(
-            await ownerHwidDetailPayload(
+            await ownerLicenseDetailPayload(
                 interaction,
                 parsed.discordId,
                 parsed.productId,
-                `${config.emoji.success} HWID ${action} completed successfully.`
+                `${config.emoji.success} License Identity ${action} completed successfully.`
             )
         )
     } catch (error) {
-        await logHwidActivity(interaction.client, {
+        await logLicenseActivity(interaction.client, {
             action: action.toUpperCase(),
             actorType: 'Owner',
             actorId: interaction.user.id,
             discordId: parsed.discordId,
             productId: parsed.productId,
-            hwid,
+            licenseIdentity,
             paymentMethod: 'OWNER',
             taxRate: 0,
             status: 'FAILED',
@@ -3011,7 +3011,7 @@ const EXACT_BUTTONS = {
     ctrl_back_users: backToUsers,
     ctrl_back_recovery: backToRecovery,
     ctrl_s_qris: openQrisList,
-    ctrl_hwid_search: openOwnerHwidSearch,
+    ctrl_licenseIdentity_search: openOwnerLicenseSearch,
 }
 
 const EXACT_SELECTS = {
@@ -3022,19 +3022,19 @@ const EXACT_SELECTS = {
     ctrl_create_type: selectCreateType,
     ctrl_recovery_pick: selectRecoveryPurchase,
     ctrl_s_qris_pick: selectQrisDeposit,
-    ctrl_hwid_user: selectOwnerHwidUser,
+    ctrl_licenseIdentity_user: selectOwnerLicenseUser,
 }
 
 const PREFIX_BUTTONS = [
-    ['ctrl_hwid_userback:', returnOwnerHwidProducts],
-    ['ctrl_hwid_add:', interaction => openOwnerHwidModal(interaction, 'add')],
-    ['ctrl_hwid_change:', interaction => openOwnerHwidModal(interaction, 'change')],
-    ['ctrl_hwid_remove:', openOwnerHwidRemoveConfirm],
-    ['ctrl_hwid_remove_yes:', confirmOwnerHwidRemove],
-    ['ctrl_hwid_remove_no:', async interaction => {
-        const parsed = parseOwnerHwidCustomId(interaction.customId, 'ctrl_hwid_remove_no:')
-        if (!parsed) return openOwnerHwidSearch(interaction)
-        return interaction.update(await ownerHwidDetailPayload(interaction, parsed.discordId, parsed.productId))
+    ['ctrl_licenseIdentity_userback:', returnOwnerLicenseProducts],
+    ['ctrl_licenseIdentity_add:', interaction => openOwnerLicenseModal(interaction, 'add')],
+    ['ctrl_licenseIdentity_change:', interaction => openOwnerLicenseModal(interaction, 'change')],
+    ['ctrl_licenseIdentity_remove:', openOwnerLicenseRemoveConfirm],
+    ['ctrl_licenseIdentity_remove_yes:', confirmOwnerLicenseRemove],
+    ['ctrl_licenseIdentity_remove_no:', async interaction => {
+        const parsed = parseOwnerLicenseCustomId(interaction.customId, 'ctrl_licenseIdentity_remove_no:')
+        if (!parsed) return openOwnerLicenseSearch(interaction)
+        return interaction.update(await ownerLicenseDetailPayload(interaction, parsed.discordId, parsed.productId))
     }],
     ['ctrl_rv_delivered_', interaction => recoveryDecisionModal(interaction, 'delivered')],
     ['ctrl_rv_note_', interaction => recoveryDecisionModal(interaction, 'note')],
@@ -3048,8 +3048,8 @@ const EXACT_CHANNEL_SELECTS = {
 }
 
 const PREFIX_MODALS = [
-    ['ctrl_m_hwid_add:', interaction => submitOwnerHwidModal(interaction, 'add')],
-    ['ctrl_m_hwid_change:', interaction => submitOwnerHwidModal(interaction, 'change')],
+    ['ctrl_m_licenseIdentity_add:', interaction => submitOwnerLicenseModal(interaction, 'add')],
+    ['ctrl_m_licenseIdentity_change:', interaction => submitOwnerLicenseModal(interaction, 'change')],
     ['ctrl_m_create_', submitCreate],
     ['ctrl_m_uadd_', submitBalanceAdd],
     ['ctrl_m_uremove_', submitBalanceRemove],
@@ -3089,8 +3089,8 @@ async function routeSelectMenu(interaction) {
         return exact(interaction)
     }
 
-    if (interaction.customId.startsWith('ctrl_hwid_product:')) {
-        return selectOwnerHwidProduct(interaction)
+    if (interaction.customId.startsWith('ctrl_licenseIdentity_product:')) {
+        return selectOwnerLicenseProduct(interaction)
     }
 
     if (interaction.customId.startsWith('ctrl_p_act_')) {

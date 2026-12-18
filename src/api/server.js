@@ -3,7 +3,7 @@ const express = require('express')
 
 const depositRoute = require('../routes/deposit')
 const fintarWebhookRoute = require('../routes/fintar_webhook')
-const hwidRoute = require('../routes/hwid')
+const licenseIdentityRoute = require('../routes/license')
 
 function createServer(client) {
     const app = express()
@@ -19,7 +19,7 @@ function createServer(client) {
 
     app.use('/api/fintar/webhook', fintarWebhookRoute)
     app.use('/api', depositRoute)
-    app.use('/api', hwidRoute)
+    app.use('/api', licenseIdentityRoute)
 
     return app
 }

@@ -1,6 +1,6 @@
 const mongoose = require('mongoose')
 
-const hwidEntitlementSchema = new mongoose.Schema({
+const licenseEntitlementSchema = new mongoose.Schema({
     discordId: {
         type: String,
         required: true,
@@ -29,20 +29,20 @@ const hwidEntitlementSchema = new mongoose.Schema({
     },
 }, {
     versionKey: false,
-    collection: 'hwid_entitlements',
+    collection: 'license_entitlements',
 })
 
-hwidEntitlementSchema.index(
+licenseEntitlementSchema.index(
     { discordId: 1 },
     {
         unique: true,
-        name: 'uniq_hwid_entitlement_discord',
+        name: 'uniq_license_entitlement_discord',
     }
 )
 
-hwidEntitlementSchema.pre('save', function (next) {
+licenseEntitlementSchema.pre('save', function (next) {
     this.updatedAt = new Date()
     next()
 })
 
-module.exports = mongoose.model('HwidEntitlement', hwidEntitlementSchema)
+module.exports = mongoose.model('LicenseEntitlement', licenseEntitlementSchema)

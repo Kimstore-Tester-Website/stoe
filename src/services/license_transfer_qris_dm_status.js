@@ -1,10 +1,10 @@
 
-const HwidChangePayment = require('../models/hwid_change_payment')
+const LicenseTransferPayment = require('../models/license_transfer_payment')
 const settings = require('./settings')
 const { formatProductPrice } = require('./currency')
 const config = require('../config')
 
-function resolveHwidQrisStatus(request) {
+function resolveLicenseQrisStatus(request) {
     if (
         request.paymentStatus === 'pending' &&
         request.applicationStatus === 'manual_review'
@@ -37,21 +37,21 @@ function resolveHwidQrisStatus(request) {
     return null
 }
 
-function buildHwidQrisDmContent(request, status) {
+function buildLicenseQrisDmContent(request, status) {
     const messages = {
         success: [
-            `${config.emoji.success} **HWID CHANGE SUCCESSFUL**`,
+            `${config.emoji.success} **LICENSE IDENTITY CHANGE SUCCESSFUL**`,
             '',
             `${config.emoji.arrow} Your payment has been verified.`,
-            `${config.emoji.arrow} Your new HWID is now active.`,
+            `${config.emoji.arrow} Your new License Identity is now active.`,
         ],
 
         manual_review: [
             `${config.emoji.success} **PAYMENT RECEIVED**`,
             '',
             `${config.emoji.arrow} Your payment has been verified.`,
-            `${config.emoji.arrow} Your HWID change requires manual review.`,
-            `${config.emoji.arrow} Your previous HWID remains active until the issue is resolved.`,
+            `${config.emoji.arrow} Your License Identity change requires manual review.`,
+            `${config.emoji.arrow} Your previous License Identity remains active until the issue is resolved.`,
             `${config.emoji.arrow} Please contact the Store Owner.`,
         ],
 
@@ -68,28 +68,28 @@ function buildHwidQrisDmContent(request, status) {
             '',
             `${config.emoji.arrow} Your payment was verified.`,
             `${config.emoji.arrow} The Store Owner has completed the manual review.`,
-            `${config.emoji.arrow} Check your current HWID in the Buyer Control Panel.`,
+            `${config.emoji.arrow} Check your current LICENSE in the Buyer Control Panel.`,
         ],
 
         processing: [
             `${config.emoji.success} **PAYMENT RECEIVED**`,
             '',
             `${config.emoji.arrow} Your payment has been verified.`,
-            `${config.emoji.arrow} Your HWID change is being processed.`,
+            `${config.emoji.arrow} Your License Identity change is being processed.`,
         ],
 
         expired: [
             `${config.emoji.error} **QRIS PAYMENT EXPIRED**`,
             '',
             `${config.emoji.arrow} Your payment session has expired.`,
-            `${config.emoji.arrow} Your previous HWID remains active.`,
+            `${config.emoji.arrow} Your previous License Identity remains active.`,
         ],
 
         failed: [
             `${config.emoji.error} **QRIS PAYMENT FAILED**`,
             '',
             `${config.emoji.arrow} Your payment could not be completed.`,
-            `${config.emoji.arrow} Your previous HWID remains active.`,
+            `${config.emoji.arrow} Your previous License Identity remains active.`,
         ],
     }
 
@@ -103,14 +103,14 @@ function buildHwidQrisDmContent(request, status) {
         ...lines,
         '',
         `${config.emoji.arrow} Product: **${request.productId}**`,
-        `${config.emoji.arrow} Previous HWID: \`${request.oldHwidNormalized}\``,
-        `${config.emoji.arrow} Requested HWID: \`${request.newHwidNormalized}\``,
+        `${config.emoji.arrow} Previous License Identity: \`${request.oldLicenseIdentity}\``,
+        `${config.emoji.arrow} Requested License Identity: \`${request.newLicenseIdentity}\``,
         `${config.emoji.arrow} Change Price: **${formatProductPrice(request.changePriceIDR, settings.getSync('gtid_buy_rate_dl', 0))}**`,
         `${config.emoji.arrow} Order ID: \`${request.transactionId}\``,
     ].join('\n')
 }
 
-async function updateHwidQrisDmStatus(client, request) {
+async function updateLicenseTransferQrisDmStatus(client, request) {
     if (
         !client ||
         !request?._id ||
@@ -121,14 +121,14 @@ async function updateHwidQrisDmStatus(client, request) {
     }
 
     try {
-        const latest = await HwidChangePayment.findById(request._id)
+        const latest = await LicenseTransferPayment.findById(request._id)
 
         if (!latest) {
             return false
         }
 
-        const status = resolveHwidQrisStatus(latest)
-        const content = buildHwidQrisDmContent(latest, status)
+        const status = resolveLicenseQrisStatus(latest)
+        const content = buildLicenseQrisDmContent(latest, status)
 
         if (!content) {
             return false
@@ -143,23 +143,23 @@ async function updateHwidQrisDmStatus(client, request) {
         )
 
         if (!channel?.isDMBased()) {
-            throw new Error('HWID QRIS DM channel is unavailable')
+            throw new Error('LICENSE QRIS DM channel is unavailable')
         }
 
         const message = await channel.messages.fetch(
             latest.qrisDmMessageId
         )
 
-        const current = await HwidChangePayment.findById(latest._id)
+        const current = await LicenseTransferPayment.findById(latest._id)
 
         if (!current) {
             return false
         }
 
-        const currentStatus = resolveHwidQrisStatus(current)
+        const currentStatus = resolveLicenseQrisStatus(current)
 
         if (currentStatus !== status) {
-            return updateHwidQrisDmStatus(client, current)
+            return updateLicenseTransferQrisDmStatus(client, current)
         }
 
         await message.edit({
@@ -167,7 +167,7 @@ async function updateHwidQrisDmStatus(client, request) {
             attachments: [],
         })
 
-        await HwidChangePayment.updateOne(
+        await LicenseTransferPayment.updateOne(
             { _id: latest._id },
             {
                 $set: {
@@ -180,7 +180,7 @@ async function updateHwidQrisDmStatus(client, request) {
 
         return true
     } catch (error) {
-        await HwidChangePayment.updateOne(
+        await LicenseTransferPayment.updateOne(
             { _id: request._id },
             {
                 $set: {
@@ -191,7 +191,7 @@ async function updateHwidQrisDmStatus(client, request) {
         ).catch(() => {})
 
         console.warn(
-            '[HWID QRIS DM STATUS] Failed to update:',
+            '[LICENSE QRIS DM STATUS] Failed to update:',
             request.transactionId,
             error.message
         )
@@ -201,6 +201,6 @@ async function updateHwidQrisDmStatus(client, request) {
 }
 
 module.exports = {
-    updateHwidQrisDmStatus,
-    resolveHwidQrisStatus,
+    updateLicenseTransferQrisDmStatus,
+    resolveLicenseQrisStatus,
 }

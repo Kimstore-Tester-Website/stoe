@@ -11,7 +11,7 @@ module.exports = {
     depositWorld: String(process.env.DEPOSIT_WORLD || '').trim(),
 
     ownerRoleId: process.env.OWNER_ROLE_ID,
-    hwidBuyerPanelChannelId: String(process.env.HWID_BUYER_PANEL_CHANNEL_ID || '').trim(),
+    licenseIdentityBuyerPanelChannelId: String(process.env.LICENSE_BUYER_PANEL_CHANNEL_ID || '').trim(),
 
     backupUserIds: process.env.BACKUP_USER_IDS
         ? process.env.BACKUP_USER_IDS.split(',').map(id => id.trim()).filter(Boolean)
@@ -25,7 +25,7 @@ module.exports = {
         purchase: process.env.LOG_PURCHASE_CHANNEL_ID || '',
         deposit: process.env.LOG_DEPOSIT_CHANNEL_ID || '',
         restock: process.env.LOG_RESTOCK_CHANNEL_ID || '',
-        hwid: process.env.HWID_LOG_CHANNEL_ID || '',
+        license: process.env.LICENSE_LOG_CHANNEL_ID || '',
     },
     fintarApiKey: String(process.env.FINTAR_API_KEY || '').trim(),
     fintarWebhookSecret: String(process.env.FINTAR_WEBHOOK_SECRET || '').trim(),

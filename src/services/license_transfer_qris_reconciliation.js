@@ -1,13 +1,13 @@
 
-const HwidChangePayment = require('../models/hwid_change_payment')
-const { updateHwidQrisDmStatus } = require('./hwid_qris_dm_status')
-const { logHwidActivity } = require('./hwid_logs')
+const LicenseTransferPayment = require('../models/license_transfer_payment')
+const { updateLicenseTransferQrisDmStatus } = require('./license_transfer_qris_dm_status')
+const { logLicenseActivity } = require('./license_logs')
 const fintar = require('./fintar')
 const {
-    processHwidChangeWebhook,
-} = require('./hwid_fintar_webhook')
+    processLicenseTransferWebhook,
+} = require('./license_transfer_fintar_webhook')
 
-async function reconcileExpiredHwidChangeQrisPayment(request, client) {
+async function reconcileExpiredLicenseTransferQrisPayment(request, client) {
     if (
         !request ||
         request.paymentMethod !== 'qris' ||
@@ -38,7 +38,7 @@ async function reconcileExpiredHwidChangeQrisPayment(request, client) {
 
     const checkedAt = new Date()
 
-    await HwidChangePayment.updateOne(
+    await LicenseTransferPayment.updateOne(
         { _id: request._id },
         { $set: { fintarLastReconciledAt: checkedAt } }
     )
@@ -77,7 +77,7 @@ async function reconcileExpiredHwidChangeQrisPayment(request, client) {
 
     if (!valid) {
         throw new Error(
-            'Fintar HWID reconciliation response failed validation'
+            'Fintar LICENSE reconciliation response failed validation'
         )
     }
 
@@ -89,7 +89,7 @@ async function reconcileExpiredHwidChangeQrisPayment(request, client) {
     }
 
     if (status === 'canceled') {
-        const released = await HwidChangePayment.updateOne(
+        const released = await LicenseTransferPayment.updateOne(
             {
                 _id: request._id,
                 paymentStatus: { $in: ['pending', 'expired', 'failed'] },
@@ -107,20 +107,20 @@ async function reconcileExpiredHwidChangeQrisPayment(request, client) {
             }
         )
 
-        await HwidChangePayment.updateOne(
+        await LicenseTransferPayment.updateOne(
             { _id: request._id, fintarTerminalCheckedAt: null },
             { $set: { fintarTerminalCheckedAt: checkedAt } }
         )
 
         if (released.modifiedCount === 1) {
-            const latest = await HwidChangePayment.findById(request._id)
-            await updateHwidQrisDmStatus(client, latest || request)
-            await logHwidActivity(client, {
+            const latest = await LicenseTransferPayment.findById(request._id)
+            await updateLicenseTransferQrisDmStatus(client, latest || request)
+            await logLicenseActivity(client, {
                 action: 'PAYMENT EXPIRED',
                 actorType: 'System',
                 discordId: request.discordId,
                 productId: request.productId,
-                hwid: request.newHwidNormalized,
+                licenseIdentity: request.newLicenseIdentity,
                 paymentMethod: 'QRIS',
                 taxRate: request.taxRate,
                 changePriceIDR: request.changePriceIDR,
@@ -142,7 +142,7 @@ async function reconcileExpiredHwidChangeQrisPayment(request, client) {
             ? 'payment.failed'
             : 'payment.expired'
 
-    const result = await processHwidChangeWebhook(
+    const result = await processLicenseTransferWebhook(
         {
             livemode: true,
             type: eventType,
@@ -161,11 +161,11 @@ async function reconcileExpiredHwidChangeQrisPayment(request, client) {
     )
 
     if (!result.matched) {
-        throw new Error('HWID payment could not be matched during reconciliation')
+        throw new Error('LICENSE payment could not be matched during reconciliation')
     }
 
     if (status === 'expired' || status === 'failed') {
-        await HwidChangePayment.updateOne(
+        await LicenseTransferPayment.updateOne(
             { _id: request._id },
             { $set: { fintarTerminalCheckedAt: checkedAt } }
         )
@@ -179,8 +179,8 @@ async function reconcileExpiredHwidChangeQrisPayment(request, client) {
 }
 
 
-async function reconcileHwidQrisDmStatuses(client) {
-    const cursor = HwidChangePayment.find({
+async function reconcileLicenseQrisDmStatuses(client) {
+    const cursor = LicenseTransferPayment.find({
         paymentMethod: 'qris',
         paymentStatus: { $in: ['pending', 'paid', 'expired', 'failed'] },
         qrisDmChannelId: { $type: 'string' },
@@ -231,22 +231,22 @@ async function reconcileHwidQrisDmStatuses(client) {
     for await (const request of cursor) {
         checked++
 
-        if (await updateHwidQrisDmStatus(client, request)) {
+        if (await updateLicenseTransferQrisDmStatus(client, request)) {
             updated++
         }
     }
 
     if (updated > 0) {
         console.log(
-            `[HWID QRIS DM RECOVERY] Checked: ${checked}, updated: ${updated}`
+            `[LICENSE QRIS DM RECOVERY] Checked: ${checked}, updated: ${updated}`
         )
     }
 
     return { checked, updated }
 }
 
-async function reconcileExpiredHwidChangeQrisPayments(client) {
-    const cursor = HwidChangePayment.find({
+async function reconcileExpiredLicenseTransferQrisPayments(client) {
+    const cursor = LicenseTransferPayment.find({
         paymentMethod: 'qris',
         paymentStatus: {
             $in: ['pending', 'expired', 'failed'],
@@ -279,7 +279,7 @@ async function reconcileExpiredHwidChangeQrisPayments(client) {
 
         try {
             const result =
-                await reconcileExpiredHwidChangeQrisPayment(request, client)
+                await reconcileExpiredLicenseTransferQrisPayment(request, client)
 
             if (result.paid || result.applied) {
                 paid++
@@ -296,7 +296,7 @@ async function reconcileExpiredHwidChangeQrisPayments(client) {
             failed++
 
             console.error(
-                '[HWID QRIS RECOVERY] Reconciliation failed:',
+                '[LICENSE QRIS RECOVERY] Reconciliation failed:',
                 request.transactionId,
                 error.message
             )
@@ -305,7 +305,7 @@ async function reconcileExpiredHwidChangeQrisPayments(client) {
 
     if (paid > 0 || expired > 0 || failed > 0) {
         console.log(
-            `[HWID QRIS RECOVERY] Checked: ${checked}, paid: ${paid}, expired: ${expired}, pending: ${pending}, failed: ${failed}`
+            `[LICENSE QRIS RECOVERY] Checked: ${checked}, paid: ${paid}, expired: ${expired}, pending: ${pending}, failed: ${failed}`
         )
     }
 
@@ -319,7 +319,7 @@ async function reconcileExpiredHwidChangeQrisPayments(client) {
 }
 
 module.exports = {
-    reconcileExpiredHwidChangeQrisPayment,
-    reconcileExpiredHwidChangeQrisPayments,
-    reconcileHwidQrisDmStatuses,
+    reconcileExpiredLicenseTransferQrisPayment,
+    reconcileExpiredLicenseTransferQrisPayments,
+    reconcileLicenseQrisDmStatuses,
 }

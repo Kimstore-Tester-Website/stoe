@@ -1,7 +1,7 @@
 
 const mongoose = require('mongoose')
 
-const hwidChangePaymentSchema = new mongoose.Schema({
+const licenseTransferPaymentSchema = new mongoose.Schema({
     transactionId: {
         type: String,
         required: true,
@@ -29,20 +29,18 @@ const hwidChangePaymentSchema = new mongoose.Schema({
         default: null,
     },
 
-    oldHwidNormalized: {
+    oldLicenseIdentity: {
         type: String,
         required: true,
         immutable: true,
-        lowercase: true,
-        trim: true,
+        match: /^[0-9a-f]{64}$/,
     },
 
-    newHwidNormalized: {
+    newLicenseIdentity: {
         type: String,
         required: true,
         immutable: true,
-        lowercase: true,
-        trim: true,
+        match: /^[0-9a-f]{64}$/,
     },
 
     originalPurchasePriceIDR: {
@@ -226,70 +224,70 @@ const hwidChangePaymentSchema = new mongoose.Schema({
     },
 }, {
     versionKey: false,
-    collection: 'hwid_change_payments',
+    collection: 'license_transfer_payments',
 })
 
-hwidChangePaymentSchema.index(
+licenseTransferPaymentSchema.index(
     { activeRequestKey: 1 },
     {
         unique: true,
-        name: 'uniq_active_hwid_change_request',
+        name: 'uniq_active_license_transfer_request',
         partialFilterExpression: {
             activeRequestKey: { $type: 'string' },
         },
     }
 )
 
-hwidChangePaymentSchema.index(
+licenseTransferPaymentSchema.index(
     { transactionId: 1 },
     {
         unique: true,
-        name: 'uniq_hwid_change_transaction',
+        name: 'uniq_license_transfer_transaction',
     }
 )
 
-hwidChangePaymentSchema.index(
+licenseTransferPaymentSchema.index(
     { fintarExternalId: 1 },
     {
         unique: true,
-        name: 'uniq_hwid_change_fintar_external',
+        name: 'uniq_license_transfer_fintar_external',
         partialFilterExpression: {
             fintarExternalId: { $type: 'string' },
         },
     }
 )
 
-hwidChangePaymentSchema.index(
+licenseTransferPaymentSchema.index(
     { fintarTransactionId: 1 },
     {
         unique: true,
-        name: 'uniq_hwid_change_fintar_transaction',
+        name: 'uniq_license_transfer_fintar_transaction',
         partialFilterExpression: {
             fintarTransactionId: { $type: 'string' },
         },
     }
 )
 
-hwidChangePaymentSchema.index(
+licenseTransferPaymentSchema.index(
     { fintarIdempotencyKey: 1 },
     {
         unique: true,
-        name: 'uniq_hwid_change_fintar_idempotency',
+        name: 'uniq_license_transfer_fintar_idempotency',
         partialFilterExpression: {
             fintarIdempotencyKey: { $type: 'string' },
         },
     }
 )
 
-hwidChangePaymentSchema.index(
+licenseTransferPaymentSchema.index(
     { discordId: 1, productId: 1, createdAt: -1 },
     {
-        name: 'idx_hwid_change_buyer_product',
+        name: 'idx_license_transfer_buyer_product',
     }
 )
 
 
-hwidChangePaymentSchema.index(
+licenseTransferPaymentSchema.index(
     {
         paymentMethod: 1,
         paymentStatus: 1,
@@ -298,16 +296,16 @@ hwidChangePaymentSchema.index(
         fintarLastReconciledAt: 1,
     },
     {
-        name: 'idx_hwid_qris_reconciliation',
+        name: 'idx_license_transfer_qris_reconciliation',
     }
 )
 
-hwidChangePaymentSchema.pre('save', function (next) {
+licenseTransferPaymentSchema.pre('save', function (next) {
     this.updatedAt = new Date()
     next()
 })
 
 module.exports = mongoose.model(
-    'HwidChangePayment',
-    hwidChangePaymentSchema
+    'LicenseTransferPayment',
+    licenseTransferPaymentSchema
 )

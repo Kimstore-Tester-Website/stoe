@@ -1,32 +1,21 @@
 
 const Product = require('../models/product')
 const Purchase = require('../models/purchase')
-const HwidChangePayment = require('../models/hwid_change_payment')
+const LicenseTransferPayment = require('../models/license_transfer_payment')
 
-class HwidError extends Error {
+class LicenseError extends Error {
     constructor(code, message) {
         super(message)
-        this.name = 'HwidError'
+        this.name = 'LicenseError'
         this.code = code
     }
 }
 
-function normalizeHwid(value) {
-    if (typeof value !== 'string') {
-        throw new HwidError('INVALID_HWID', 'Invalid HWID.')
+function normalizeLicenseIdentity(value) {
+    if (typeof value !== 'string' || !/^[0-9a-f]{64}$/.test(value)) {
+        throw new LicenseError('INVALID_LICENSE_IDENTITY', 'Invalid License Identity. Expected a lowercase SHA-256 hex digest.')
     }
-
-    const normalized = value.trim().toLowerCase()
-
-    if (
-        normalized.length < 8 ||
-        normalized.length > 256 ||
-        !/^[a-z0-9-]+$/.test(normalized)
-    ) {
-        throw new HwidError('INVALID_HWID', 'Invalid HWID format.')
-    }
-
-    return normalized
+    return value
 }
 
 function hasRequiredRole(member, product) {
@@ -54,13 +43,13 @@ function hasRequiredRole(member, product) {
 
 async function getScriptProduct(productId) {
     if (typeof productId !== 'string') {
-        throw new HwidError('INVALID_PRODUCT', 'Invalid Script Product.')
+        throw new LicenseError('INVALID_PRODUCT', 'Invalid Script Product.')
     }
 
     const normalizedProductId = productId.trim().toLowerCase()
 
     if (!normalizedProductId) {
-        throw new HwidError('INVALID_PRODUCT', 'Invalid Script Product.')
+        throw new LicenseError('INVALID_PRODUCT', 'Invalid Script Product.')
     }
 
     const product = await Product.findOne({
@@ -69,7 +58,7 @@ async function getScriptProduct(productId) {
     })
 
     if (!product) {
-        throw new HwidError(
+        throw new LicenseError(
             'SCRIPT_NOT_FOUND',
             'Script Product was not found.'
         )
@@ -82,7 +71,7 @@ async function getScriptProduct(productId) {
         : []
 
     if (configuredRoles.length === 0) {
-        throw new HwidError(
+        throw new LicenseError(
             'ROLE_NOT_CONFIGURED',
             'This Script Product has no configured buyer role.'
         )
@@ -93,14 +82,14 @@ async function getScriptProduct(productId) {
 
 function assertBuyerRole(member, product) {
     if (!member) {
-        throw new HwidError(
+        throw new LicenseError(
             'MEMBER_NOT_FOUND',
             'Discord member was not found.'
         )
     }
 
     if (!hasRequiredRole(member, product)) {
-        throw new HwidError(
+        throw new LicenseError(
             'MISSING_SCRIPT_ROLE',
             'You do not have the required role for this Script Product.'
         )
@@ -111,7 +100,7 @@ function assertBuyerRole(member, product) {
 
 
 async function assertNoUnresolvedManualReview(discordId, productId) {
-    const unresolved = await HwidChangePayment.exists({
+    const unresolved = await LicenseTransferPayment.exists({
         discordId: String(discordId),
         productId: String(productId).trim().toLowerCase(),
         applicationStatus: 'manual_review',
@@ -120,9 +109,9 @@ async function assertNoUnresolvedManualReview(discordId, productId) {
     })
 
     if (unresolved) {
-        throw new HwidError(
-            'HWID_MANUAL_REVIEW',
-            'Your previous HWID Change requires Owner review. Contact the Store Owner before creating another request.'
+        throw new LicenseError(
+            'LICENSE_MANUAL_REVIEW',
+            'Your previous License Identity change requires Owner review. Contact the Store Owner before creating another request.'
         )
     }
 
@@ -134,14 +123,14 @@ async function getOriginalPurchase(discordId, productId, session = null) {
     const normalizedProductId = String(productId || '').trim().toLowerCase()
 
     if (!/^\d{17,20}$/.test(normalizedDiscordId)) {
-        throw new HwidError(
+        throw new LicenseError(
             'INVALID_DISCORD_ID',
             'Invalid Discord ID.'
         )
     }
 
     if (!normalizedProductId) {
-        throw new HwidError(
+        throw new LicenseError(
             'INVALID_PRODUCT',
             'Invalid Script Product.'
         )
@@ -213,7 +202,7 @@ async function getOriginalPurchase(discordId, productId, session = null) {
         }
     }
 
-    throw new HwidError(
+    throw new LicenseError(
         'ORIGINAL_PURCHASE_NOT_FOUND',
         'No valid paid and delivered script purchase was found.'
     )
@@ -223,7 +212,7 @@ async function getBuyerScriptContext(discordId, productId, member) {
     const normalizedDiscordId = String(discordId || '')
 
     if (!/^\d{17,20}$/.test(normalizedDiscordId)) {
-        throw new HwidError(
+        throw new LicenseError(
             'INVALID_DISCORD_ID',
             'Invalid Discord ID.'
         )
@@ -250,7 +239,7 @@ function calculateChangePrice(originalPurchasePriceIDR) {
         !Number.isSafeInteger(originalPurchasePriceIDR) ||
         originalPurchasePriceIDR <= 0
     ) {
-        throw new HwidError(
+        throw new LicenseError(
             'INVALID_ORIGINAL_PRICE',
             'Original purchase price is invalid.'
         )
@@ -259,9 +248,9 @@ function calculateChangePrice(originalPurchasePriceIDR) {
     const price = Math.ceil(originalPurchasePriceIDR * 0.3)
 
     if (!Number.isSafeInteger(price) || price <= 0) {
-        throw new HwidError(
+        throw new LicenseError(
             'INVALID_CHANGE_PRICE',
-            'HWID change price is invalid.'
+            'LICENSE change price is invalid.'
         )
     }
 
@@ -269,8 +258,8 @@ function calculateChangePrice(originalPurchasePriceIDR) {
 }
 
 module.exports = {
-    HwidError,
-    normalizeHwid,
+    LicenseError,
+    normalizeLicenseIdentity,
     hasRequiredRole,
     getScriptProduct,
     assertBuyerRole,

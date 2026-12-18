@@ -12,9 +12,9 @@ function maskBuyerName(value) {
 function formatAction(value) {
     const action = String(value || '').trim().toUpperCase()
 
-    if (action.includes('ADD')) return 'Add HWID'
-    if (action.includes('CHANGE')) return 'Change HWID'
-    if (action.includes('REMOVE')) return 'Remove HWID'
+    if (action.includes('ADD')) return 'Add License Identity'
+    if (action.includes('CHANGE')) return 'Change License Identity'
+    if (action.includes('REMOVE')) return 'Remove License Identity'
     if (action.includes('EXPIRED')) return 'Payment Expired'
     if (action.includes('FAILED')) return 'Payment Failed'
     if (action.includes('PAUSED')) return 'Request Paused'
@@ -35,11 +35,11 @@ function formatChangePrice(details) {
     )
 }
 
-async function logHwidActivity(client, details = {}) {
-    const channelId = config.logChannelIds?.hwid
+async function logLicenseActivity(client, details = {}) {
+    const channelId = config.logChannelIds?.license
 
     if (!channelId) {
-        console.warn('[HWID LOG] HWID_LOG_CHANNEL_ID is not configured')
+        console.warn('[LICENSE LOG] LICENSE_LOG_CHANNEL_ID is not configured')
         return false
     }
 
@@ -54,11 +54,11 @@ async function logHwidActivity(client, details = {}) {
         ])
 
         if (!channel || typeof channel.send !== 'function') {
-            throw new Error('HWID log channel is unavailable')
+            throw new Error('LICENSE log channel is unavailable')
         }
 
         const lines = [
-            `${config.emoji.crown} **HWID Activity** ${config.emoji.crown}`,
+            `${config.emoji.crown} **License Identity Activity** ${config.emoji.crown}`,
             '',
             `${config.emoji.arrow} Action: **${formatAction(details.action)}**`,
             `${config.emoji.arrow} Buyer: **${maskBuyerName(buyer?.discordTag)}**`,
@@ -73,11 +73,11 @@ async function logHwidActivity(client, details = {}) {
 
         return true
     } catch (error) {
-        console.warn('[HWID LOG] Failed to write activity log:', error.message)
+        console.warn('[LICENSE LOG] Failed to write activity log:', error.message)
         return false
     }
 }
 
 module.exports = {
-    logHwidActivity,
+    logLicenseActivity,
 }

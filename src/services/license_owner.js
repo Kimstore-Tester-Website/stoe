@@ -2,19 +2,19 @@ const mongoose = require('mongoose')
 
 const Product = require('../models/product')
 const ScriptAccess = require('../models/script_access')
-const HwidChangePayment = require('../models/hwid_change_payment')
+const LicenseTransferPayment = require('../models/license_transfer_payment')
 
 const {
-    HwidError,
-    normalizeHwid,
+    LicenseError,
+    normalizeLicenseIdentity,
     getOriginalPurchase,
-} = require('./hwid')
+} = require('./license')
 
 async function getOwnerScriptProduct(productId) {
     const normalizedProductId = String(productId || '').trim().toLowerCase()
 
     if (!normalizedProductId) {
-        throw new HwidError('INVALID_PRODUCT', 'Invalid Script Product.')
+        throw new LicenseError('INVALID_PRODUCT', 'Invalid Script Product.')
     }
 
     const product = await Product.findOne({
@@ -23,14 +23,14 @@ async function getOwnerScriptProduct(productId) {
     })
 
     if (!product) {
-        throw new HwidError('SCRIPT_NOT_FOUND', 'Script Product was not found.')
+        throw new LicenseError('SCRIPT_NOT_FOUND', 'Script Product was not found.')
     }
 
     return product
 }
 
 async function assertNoActiveRequest(discordId, productId, session) {
-    let query = HwidChangePayment.findOne({
+    let query = LicenseTransferPayment.findOne({
         discordId,
         productId,
         activeRequestKey: { $type: 'string' },
@@ -43,9 +43,9 @@ async function assertNoActiveRequest(discordId, productId, session) {
     const active = await query.lean()
 
     if (active && active.applicationStatus !== 'manual_review') {
-        throw new HwidError(
+        throw new LicenseError(
             'ACTIVE_REQUEST_EXISTS',
-            'This buyer has an active HWID Change payment. Resolve it before making an Owner change.'
+            'This buyer has an active License Identity Change payment. Resolve it before making an Owner change.'
         )
     }
 }
@@ -67,7 +67,7 @@ async function resolveOwnerManualReview({
         updatedAt: now,
     }
 
-    await HwidChangePayment.updateMany(
+    await LicenseTransferPayment.updateMany(
         {
             discordId,
             productId,
@@ -80,13 +80,13 @@ async function resolveOwnerManualReview({
                 ...commonSet,
                 paymentStatus: 'failed',
                 applicationStatus: 'failed',
-                lastError: 'Owner closed the pending HWID request after manual review.',
+                lastError: 'Owner closed the pending LICENSE request after manual review.',
             },
         },
         options
     )
 
-    await HwidChangePayment.updateMany(
+    await LicenseTransferPayment.updateMany(
         {
             discordId,
             productId,
@@ -103,7 +103,7 @@ async function resolveOwnerManualReview({
         options
     )
 
-    await HwidChangePayment.updateMany(
+    await LicenseTransferPayment.updateMany(
         {
             discordId,
             productId,
@@ -118,24 +118,24 @@ async function resolveOwnerManualReview({
     )
 }
 
-async function setOwnerHwid({
+async function setOwnerLicense({
     discordId,
     productId,
-    newHwid,
+    newLicenseIdentity,
     action,
     actorId,
 }) {
     const normalizedDiscordId = String(discordId || '').trim()
 
     if (!/^\d{17,20}$/.test(normalizedDiscordId)) {
-        throw new HwidError('INVALID_DISCORD_ID', 'Invalid Discord ID.')
+        throw new LicenseError('INVALID_DISCORD_ID', 'Invalid Discord ID.')
     }
 
     if (!['add', 'change'].includes(action)) {
-        throw new HwidError('INVALID_ACTION', 'Invalid Owner HWID action.')
+        throw new LicenseError('INVALID_ACTION', 'Invalid Owner License Identity action.')
     }
 
-    const normalizedHwid = normalizeHwid(newHwid)
+    const normalizedLicense = normalizeLicenseIdentity(newLicenseIdentity)
     const product = await getOwnerScriptProduct(productId)
     const session = await mongoose.startSession()
     let outcome = null
@@ -155,24 +155,24 @@ async function setOwnerHwid({
                 productId: product.productId,
             }).session(session)
 
-            if (action === 'add' && access?.hwidNormalized) {
-                throw new HwidError(
-                    'HWID_ALREADY_EXISTS',
-                    'This buyer already has an active HWID. Use Change instead.'
+            if (action === 'add' && access?.licenseIdentity) {
+                throw new LicenseError(
+                    'LICENSE_ALREADY_EXISTS',
+                    'This buyer already has an active License Identity. Use Change instead.'
                 )
             }
 
-            if (action === 'change' && !access?.hwidNormalized) {
-                throw new HwidError(
-                    'HWID_NOT_REGISTERED',
-                    'This buyer does not have an active HWID. Use Add instead.'
+            if (action === 'change' && !access?.licenseIdentity) {
+                throw new LicenseError(
+                    'LICENSE_NOT_REGISTERED',
+                    'This buyer does not have an active License Identity. Use Add instead.'
                 )
             }
 
-            if (access?.hwidNormalized === normalizedHwid) {
-                throw new HwidError(
-                    'SAME_HWID',
-                    'The requested HWID is already active.'
+            if (access?.licenseIdentity === normalizedLicense) {
+                throw new LicenseError(
+                    'SAME_LICENSE',
+                    'The requested LICENSE is already active.'
                 )
             }
 
@@ -184,14 +184,14 @@ async function setOwnerHwid({
                         _id: access._id,
                         discordId: normalizedDiscordId,
                         productId: product.productId,
-                        hwidNormalized: action === 'change'
-                            ? access.hwidNormalized
+                        licenseIdentity: action === 'change'
+                            ? access.licenseIdentity
                             : null,
                     },
                     {
                         $set: {
-                            hwid: normalizedHwid,
-                            hwidNormalized: normalizedHwid,
+                            licenseIdentity: normalizedLicense,
+                            licenseIdentity: normalizedLicense,
                             boundAt: access.boundAt || now,
                             lastChangedAt: action === 'change'
                                 ? now
@@ -206,9 +206,9 @@ async function setOwnerHwid({
                 )
 
                 if (!updated) {
-                    throw new HwidError(
-                        'HWID_STATE_CHANGED',
-                        'The buyer HWID changed during this Owner action. Refresh and try again.'
+                    throw new LicenseError(
+                        'LICENSE_STATE_CHANGED',
+                        'The buyer LICENSE changed during this Owner action. Refresh and try again.'
                     )
                 }
 
@@ -217,14 +217,14 @@ async function setOwnerHwid({
                     action,
                     discordId: normalizedDiscordId,
                     productId: product.productId,
-                    oldHwid: access.hwidNormalized || null,
-                    newHwid: normalizedHwid,
+                    oldLicenseIdentity: access.licenseIdentity || null,
+                    newLicenseIdentity: normalizedLicense,
                 }
             } else {
                 if (action !== 'add') {
-                    throw new HwidError(
-                        'HWID_NOT_REGISTERED',
-                        'This buyer does not have an HWID record.'
+                    throw new LicenseError(
+                        'LICENSE_NOT_REGISTERED',
+                        'This buyer does not have a License Identity record.'
                     )
                 }
 
@@ -237,8 +237,8 @@ async function setOwnerHwid({
                 await ScriptAccess.create([{
                     discordId: normalizedDiscordId,
                     productId: product.productId,
-                    hwid: normalizedHwid,
-                    hwidNormalized: normalizedHwid,
+                    licenseIdentity: normalizedLicense,
+                    licenseIdentity: normalizedLicense,
                     originalPurchasePriceIDR: originalPurchase.priceIDR,
                     originalPurchaseTransactionId: originalPurchase.transactionId,
                     originalPurchaseAt: originalPurchase.purchasedAt,
@@ -253,8 +253,8 @@ async function setOwnerHwid({
                     action: 'add',
                     discordId: normalizedDiscordId,
                     productId: product.productId,
-                    oldHwid: null,
-                    newHwid: normalizedHwid,
+                    oldLicenseIdentity: null,
+                    newLicenseIdentity: normalizedLicense,
                 }
             }
 
@@ -263,25 +263,25 @@ async function setOwnerHwid({
                 productId: product.productId,
                 actorId,
                 resolution: action === 'add'
-                    ? 'Owner added the HWID binding'
-                    : 'Owner changed the HWID binding',
+                    ? 'Owner added the License Identity binding'
+                    : 'Owner changed the License Identity binding',
                 session,
             })
         })
 
         if (!outcome) {
-            throw new HwidError(
-                'OWNER_HWID_FAILED',
-                'Owner HWID action could not be completed.'
+            throw new LicenseError(
+                'OWNER_LICENSE_FAILED',
+                'Owner License Identity action could not be completed.'
             )
         }
 
         return outcome
     } catch (error) {
         if (error?.code === 11000) {
-            throw new HwidError(
-                'HWID_ALREADY_REGISTERED',
-                'This HWID is already registered to another buyer for this Script Product.'
+            throw new LicenseError(
+                'LICENSE_ALREADY_REGISTERED',
+                'This LICENSE is already registered to another buyer for this Script Product.'
             )
         }
 
@@ -291,7 +291,7 @@ async function setOwnerHwid({
     }
 }
 
-async function removeOwnerHwid({
+async function removeOwnerLicense({
     discordId,
     productId,
     actorId,
@@ -299,7 +299,7 @@ async function removeOwnerHwid({
     const normalizedDiscordId = String(discordId || '').trim()
 
     if (!/^\d{17,20}$/.test(normalizedDiscordId)) {
-        throw new HwidError('INVALID_DISCORD_ID', 'Invalid Discord ID.')
+        throw new LicenseError('INVALID_DISCORD_ID', 'Invalid Discord ID.')
     }
 
     const product = await getOwnerScriptProduct(productId)
@@ -319,13 +319,13 @@ async function removeOwnerHwid({
             const existing = await ScriptAccess.findOne({
                 discordId: normalizedDiscordId,
                 productId: product.productId,
-                hwidNormalized: { $type: 'string' },
+                licenseIdentity: { $type: 'string' },
             }).session(session).lean()
 
             if (!existing) {
-                throw new HwidError(
-                    'HWID_NOT_REGISTERED',
-                    'No active HWID exists for this buyer and Script Product.'
+                throw new LicenseError(
+                    'LICENSE_NOT_REGISTERED',
+                    'No active License Identity exists for this buyer and Script Product.'
                 )
             }
 
@@ -334,12 +334,12 @@ async function removeOwnerHwid({
                     _id: existing._id,
                     discordId: normalizedDiscordId,
                     productId: product.productId,
-                    hwidNormalized: existing.hwidNormalized,
+                    licenseIdentity: existing.licenseIdentity,
                 },
                 {
                     $set: {
-                        hwid: null,
-                        hwidNormalized: null,
+                        licenseIdentity: null,
+                        licenseIdentity: null,
                         updatedAt: new Date(),
                     },
                 },
@@ -350,9 +350,9 @@ async function removeOwnerHwid({
             )
 
             if (!removed) {
-                throw new HwidError(
-                    'HWID_NOT_REGISTERED',
-                    'The active HWID changed before removal could be completed.'
+                throw new LicenseError(
+                    'LICENSE_NOT_REGISTERED',
+                    'The active License Identity changed before removal could be completed.'
                 )
             }
 
@@ -360,7 +360,7 @@ async function removeOwnerHwid({
                 discordId: normalizedDiscordId,
                 productId: product.productId,
                 actorId,
-                resolution: 'Owner removed the HWID binding',
+                resolution: 'Owner removed the License Identity binding',
                 session,
             })
 
@@ -369,14 +369,14 @@ async function removeOwnerHwid({
                 action: 'remove',
                 discordId: normalizedDiscordId,
                 productId: product.productId,
-                oldHwid: existing.hwidNormalized,
+                oldLicenseIdentity: existing.licenseIdentity,
             }
         })
 
         if (!outcome) {
-            throw new HwidError(
-                'OWNER_HWID_FAILED',
-                'Owner HWID removal could not be completed.'
+            throw new LicenseError(
+                'OWNER_LICENSE_FAILED',
+                'Owner License Identity removal could not be completed.'
             )
         }
 
@@ -387,6 +387,6 @@ async function removeOwnerHwid({
 }
 
 module.exports = {
-    setOwnerHwid,
-    removeOwnerHwid,
+    setOwnerLicense,
+    removeOwnerLicense,
 }

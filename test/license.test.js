@@ -2,47 +2,45 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 
 const {
-    HwidError,
-    normalizeHwid,
+    LicenseError,
+    normalizeLicenseIdentity,
     hasRequiredRole,
     calculateChangePrice,
-} = require('../src/services/hwid')
+} = require('../src/services/license')
 
 const {
     validateEventPaymentStatus,
 } = require('../src/services/fintar_webhook')
 
 const {
-    resolveHwidQrisStatus,
-} = require('../src/services/hwid_qris_dm_status')
+    resolveLicenseQrisStatus,
+} = require('../src/services/license_transfer_qris_dm_status')
 
-test('HWID normalization trims and lowercases valid values', () => {
-    assert.equal(normalizeHwid('  ABCD-1234  '), 'abcd-1234')
+test('License Identity accepts a lowercase SHA-256 digest', () => {
+    const identity = 'a'.repeat(64)
+    assert.equal(normalizeLicenseIdentity(identity), identity)
 })
 
-test('HWID normalization rejects invalid characters', () => {
-    assert.throws(
-        () => normalizeHwid('abcd_1234'),
-        error => error instanceof HwidError && error.code === 'INVALID_HWID'
-    )
+test('License Identity rejects malformed or non-canonical digests', () => {
+    for (const value of ['abc', 'A'.repeat(64), 'g'.repeat(64), ' '.repeat(64), 'a'.repeat(63), 'a'.repeat(65)]) {
+        assert.throws(
+            () => normalizeLicenseIdentity(value),
+            error => error instanceof LicenseError && error.code === 'INVALID_LICENSE_IDENTITY'
+        )
+    }
 })
 
-test('HWID normalization enforces minimum and maximum lengths', () => {
-    assert.throws(() => normalizeHwid('abc'), HwidError)
-    assert.throws(() => normalizeHwid('a'.repeat(257)), HwidError)
-})
-
-test('HWID Change price rounds 30 percent upward', () => {
+test('LICENSE Change price rounds 30 percent upward', () => {
     assert.equal(calculateChangePrice(101), 31)
     assert.equal(calculateChangePrice(100), 30)
 })
 
-test('HWID Change price rejects invalid original prices', () => {
+test('LICENSE Change price rejects invalid original prices', () => {
     assert.throws(
         () => calculateChangePrice(0),
-        error => error instanceof HwidError && error.code === 'INVALID_ORIGINAL_PRICE'
+        error => error instanceof LicenseError && error.code === 'INVALID_ORIGINAL_PRICE'
     )
-    assert.throws(() => calculateChangePrice(1.5), HwidError)
+    assert.throws(() => calculateChangePrice(1.5), LicenseError)
 })
 
 test('buyer role check accepts any configured buyer role', () => {
@@ -98,9 +96,9 @@ test('Fintar event status validator allows omitted status', () => {
     )
 })
 
-test('HWID QRIS DM state resolves pending manual review distinctly', () => {
+test('LICENSE QRIS DM state resolves pending manual review distinctly', () => {
     assert.equal(
-        resolveHwidQrisStatus({
+        resolveLicenseQrisStatus({
             paymentStatus: 'pending',
             applicationStatus: 'manual_review',
         }),
@@ -108,9 +106,9 @@ test('HWID QRIS DM state resolves pending manual review distinctly', () => {
     )
 })
 
-test('HWID QRIS DM state resolves paid and owner-reviewed requests', () => {
+test('LICENSE QRIS DM state resolves paid and owner-reviewed requests', () => {
     assert.equal(
-        resolveHwidQrisStatus({
+        resolveLicenseQrisStatus({
             paymentStatus: 'paid',
             applicationStatus: 'applied',
         }),
@@ -118,7 +116,7 @@ test('HWID QRIS DM state resolves paid and owner-reviewed requests', () => {
     )
 
     assert.equal(
-        resolveHwidQrisStatus({
+        resolveLicenseQrisStatus({
             paymentStatus: 'paid',
             applicationStatus: 'manual_review',
             manualReviewResolvedAt: new Date(),
@@ -127,7 +125,7 @@ test('HWID QRIS DM state resolves paid and owner-reviewed requests', () => {
     )
 
     assert.equal(
-        resolveHwidQrisStatus({
+        resolveLicenseQrisStatus({
             paymentStatus: 'paid',
             applicationStatus: 'manual_review',
             manualReviewResolvedAt: null,

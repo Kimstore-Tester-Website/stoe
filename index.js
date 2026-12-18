@@ -6,7 +6,7 @@ const { createClient } = require('./src/bot/client')
 const { registerEvents } = require('./src/bot/register-events')
 const { createServer } = require('./src/api/server')
 const Purchase = require('./src/models/purchase')
-const HwidChangePayment = require('./src/models/hwid_change_payment')
+const LicenseTransferPayment = require('./src/models/license_transfer_payment')
 const Deposit = require('./src/models/deposit')
 const settings = require('./src/services/settings')
 const autoRate = require('./src/services/auto_rate')
@@ -15,21 +15,21 @@ const migrateBalanceTransactions = require('./src/services/migrate-balance-trans
 const migrateProductPrices = require('./src/services/migrate-product-prices')
 const FintarEvent = require('./src/models/fintar_event')
 const migrateQrisActive = require('./src/services/migrate-qris-active')
-const initializeHwidDatabase = require('./src/services/hwid_database')
+const initializeLicenseDatabase = require('./src/services/license_database')
 
 const {
     reconcileExpiredQrisPurchases,
 } = require('./src/services/fintar_webhook')
 
 const {
-    reconcileExpiredHwidChangeQrisPayments,
-    reconcileHwidQrisDmStatuses,
-} = require('./src/services/hwid_qris_reconciliation')
+    reconcileExpiredLicenseTransferQrisPayments,
+    reconcileLicenseQrisDmStatuses,
+} = require('./src/services/license_transfer_qris_reconciliation')
 
 const {
     updateQrisDmStatus,
 } = require('./src/services/qris_dm_status')
-const { updateHwidQrisDmStatus } = require('./src/services/hwid_qris_dm_status')
+const { updateLicenseTransferQrisDmStatus } = require('./src/services/license_transfer_qris_dm_status')
 
 const client = createClient()
 registerEvents(client)
@@ -57,19 +57,19 @@ async function runQrisReconciliation(source) {
     }
 
     try {
-        await reconcileExpiredHwidChangeQrisPayments(client)
+        await reconcileExpiredLicenseTransferQrisPayments(client)
     } catch (error) {
         console.error(
-            `[HWID QRIS RECOVERY] ${source} reconciliation failed:`,
+            `[LICENSE QRIS RECOVERY] ${source} reconciliation failed:`,
             error
         )
     }
 
     try {
-        await reconcileHwidQrisDmStatuses(client)
+        await reconcileLicenseQrisDmStatuses(client)
     } catch (error) {
         console.error(
-            `[HWID QRIS DM RECOVERY] ${source} status recovery failed:`,
+            `[LICENSE QRIS DM RECOVERY] ${source} status recovery failed:`,
             error
         )
     } finally {
@@ -93,7 +93,7 @@ async function start() {
 
     console.log('[DB] Transaction-capable MongoDB topology confirmed')
 
-    await initializeHwidDatabase()
+    await initializeLicenseDatabase()
 
     await migrateGrowIdNormalization()
     console.log('[DB] GrowID normalization ready')
@@ -190,7 +190,7 @@ async function start() {
         qrisReconciliationInterval.unref()
 
         console.log(
-            '[QRIS RECOVERY] Purchase and HWID recovery enabled (every 10 seconds)'
+            '[QRIS RECOVERY] Purchase and LICENSE recovery enabled (every 10 seconds)'
         )
 
         const recoveryCursor = Purchase.find({
@@ -209,15 +209,15 @@ async function start() {
             )
         }
 
-        const hwidDmRecoveryCursor = HwidChangePayment.find({
+        const licenseIdentityDmRecoveryCursor = LicenseTransferPayment.find({
             paymentMethod: 'qris',
             paymentStatus: { $in: ['paid', 'expired', 'failed'] },
             qrisDmChannelId: { $type: 'string' },
             qrisDmMessageId: { $type: 'string' },
         }).cursor()
 
-        for await (const request of hwidDmRecoveryCursor) {
-            await updateHwidQrisDmStatus(client, request)
+        for await (const request of licenseIdentityDmRecoveryCursor) {
+            await updateLicenseTransferQrisDmStatus(client, request)
         }
     })
 
