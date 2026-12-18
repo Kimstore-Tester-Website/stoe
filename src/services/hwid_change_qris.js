@@ -16,6 +16,7 @@ const {
     getScriptProduct,
     assertBuyerRole,
     calculateChangePrice,
+    assertNoUnresolvedManualReview,
 } = require('./hwid')
 
 async function createHwidChangeQris(interaction, productId, newHwid, verifiedMember) {
@@ -36,6 +37,7 @@ async function createHwidChangeQris(interaction, productId, newHwid, verifiedMem
     const member = verifiedMember || interaction.member
 
     assertBuyerRole(member, product)
+    await assertNoUnresolvedManualReview(discordId, product.productId)
 
     const access = await ScriptAccess.findOne({
         discordId,
