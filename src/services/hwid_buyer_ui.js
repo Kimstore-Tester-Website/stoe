@@ -10,6 +10,7 @@ const config = require('../config')
 const Product = require('../models/product')
 const User = require('../models/user')
 const ScriptAccess = require('../models/script_access')
+const PanelState = require('../models/panel_state')
 
 async function buildBuyerPanelPayload() {
     const [products, totalUsers, totalActiveHwid] = await Promise.all([
@@ -63,6 +64,29 @@ async function buildBuyerPanelPayload() {
     }
 }
 
+
+async function refreshBuyerHwidPanel(client, guildId) {
+    if (!client || !guildId) return false
+
+    try {
+        const state = await PanelState.findOne({
+            guildId: String(guildId),
+            kind: 'hwid_buyer',
+        })
+
+        if (!state?.channelId || !state?.messageId) return false
+
+        const channel = await client.channels.fetch(state.channelId)
+        const message = await channel.messages.fetch(state.messageId)
+
+        await message.edit(await buildBuyerPanelPayload())
+        return true
+    } catch (error) {
+        console.warn('[HWID PANEL] Could not refresh buyer panel:', error.message)
+        return false
+    }
+}
+
 function buildBuyerManagement(product, access, entitlement) {
     const currentHwid = access?.hwidNormalized || null
     const lines = [
@@ -111,4 +135,5 @@ function buildBuyerManagement(product, access, entitlement) {
 module.exports = {
     buildBuyerPanelPayload,
     buildBuyerManagement,
+    refreshBuyerHwidPanel,
 }
