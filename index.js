@@ -54,7 +54,7 @@ async function runQrisReconciliation(source) {
     }
 
     try {
-        await reconcileExpiredHwidChangeQrisPayments()
+        await reconcileExpiredHwidChangeQrisPayments(client)
     } catch (error) {
         console.error(
             `[HWID QRIS RECOVERY] ${source} reconciliation failed:`,
