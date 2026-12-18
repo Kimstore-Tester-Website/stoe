@@ -21,6 +21,7 @@ const {
 const { addFreeHwid } = require('../services/hwid_free_add')
 const { changeHwidWithLock } = require('../services/hwid_change_lock')
 const { createHwidChangeQris } = require('../services/hwid_change_qris')
+const { resetSelectMessage } = require('../services/interaction')
 const { logHwidActivity } = require('../services/hwid_logs')
 const {
     buildBuyerManagement,
@@ -440,6 +441,10 @@ async function handleHwidInteraction(interaction) {
             content: message,
             flags: MessageFlags.Ephemeral,
         }).catch(() => {})
+    } finally {
+        if (interaction.isStringSelectMenu?.()) {
+            await resetSelectMessage(interaction)
+        }
     }
 }
 
