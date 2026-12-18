@@ -3,6 +3,7 @@ const Product = require('../models/product')
 const PanelState = require('../models/panel_state')
 const { buildControlPanel } = require('../services/owner_ui')
 const { restoreStorePanel } = require('../services/panel_refresh')
+const { buildBuyerPanelPayload } = require('../services/hwid_buyer_ui')
 
 const STORE_INTERVAL = 30
 function isAllowedChannel(channelId) {
@@ -69,6 +70,63 @@ async function ensureControlPanel(client, guild) {
     await postToAllowedChannel(client, guild)
 }
 
+
+async function ensureBuyerHwidPanel(client, guild) {
+    const channelId = config.hwidBuyerPanelChannelId
+
+    if (!channelId) {
+        return
+    }
+
+    try {
+        const channel = await client.channels.fetch(channelId)
+
+        if (!channel || channel.guildId !== guild.id) {
+            return
+        }
+
+        const permissions = channel.permissionsFor(guild.members.me)
+
+        if (!permissions || !permissions.has('SendMessages')) {
+            console.warn(`[HWID PANEL] Missing SendMessages permission in channel ${channelId}`)
+            return
+        }
+
+        const state = await PanelState.findOne({
+            guildId: guild.id,
+            kind: 'hwid_buyer',
+        })
+
+        if (state?.channelId === channel.id && state.messageId) {
+            try {
+                const message = await channel.messages.fetch(state.messageId)
+                await message.edit(await buildBuyerPanelPayload())
+                return
+            } catch {
+                // Recreate a missing panel message below.
+            }
+        }
+
+        const message = await channel.send(await buildBuyerPanelPayload())
+
+        await PanelState.findOneAndUpdate(
+            { guildId: guild.id, kind: 'hwid_buyer' },
+            {
+                guildId: guild.id,
+                kind: 'hwid_buyer',
+                channelId: channel.id,
+                messageId: message.id,
+                updatedAt: new Date(),
+            },
+            { upsert: true }
+        )
+
+        console.log(`[HWID PANEL] Buyer panel ready in channel ${channel.id}`)
+    } catch (error) {
+        console.error(`[HWID PANEL] Could not prepare buyer panel in guild ${guild.id}:`, error.message)
+    }
+}
+
 module.exports = {
     name: 'clientReady',
     once: true,
@@ -80,6 +138,12 @@ module.exports = {
                 await ensureControlPanel(client, guild)
             } catch (err) {
                 console.error(`[PANEL] Bootstrap failed for guild ${guild.id}:`, err.message)
+            }
+
+            try {
+                await ensureBuyerHwidPanel(client, guild)
+            } catch (err) {
+                console.error(`[HWID PANEL] Bootstrap failed for guild ${guild.id}:`, err.message)
             }
 
             try {
