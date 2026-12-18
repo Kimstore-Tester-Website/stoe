@@ -24,6 +24,7 @@ module.exports = {
         purchase: process.env.LOG_PURCHASE_CHANNEL_ID || '',
         deposit: process.env.LOG_DEPOSIT_CHANNEL_ID || '',
         restock: process.env.LOG_RESTOCK_CHANNEL_ID || '',
+        hwid: process.env.HWID_LOG_CHANNEL_ID || '',
     },
     fintarApiKey: String(process.env.FINTAR_API_KEY || '').trim(),
     fintarWebhookSecret: String(process.env.FINTAR_WEBHOOK_SECRET || '').trim(),
