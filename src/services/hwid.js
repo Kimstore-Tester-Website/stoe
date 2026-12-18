@@ -1,6 +1,7 @@
 
 const Product = require('../models/product')
 const Purchase = require('../models/purchase')
+const HwidChangePayment = require('../models/hwid_change_payment')
 
 class HwidError extends Error {
     constructor(code, message) {
@@ -102,6 +103,26 @@ function assertBuyerRole(member, product) {
         throw new HwidError(
             'MISSING_SCRIPT_ROLE',
             'You do not have the required role for this Script Product.'
+        )
+    }
+
+    return true
+}
+
+
+async function assertNoUnresolvedManualReview(discordId, productId) {
+    const unresolved = await HwidChangePayment.exists({
+        discordId: String(discordId),
+        productId: String(productId).trim().toLowerCase(),
+        applicationStatus: 'manual_review',
+        manualReviewResolvedAt: null,
+        paymentStatus: { $in: ['pending', 'paid', 'expired', 'failed'] },
+    })
+
+    if (unresolved) {
+        throw new HwidError(
+            'HWID_MANUAL_REVIEW',
+            'Your previous HWID Change requires Owner review. Contact the Store Owner before creating another request.'
         )
     }
 
@@ -249,6 +270,7 @@ module.exports = {
     hasRequiredRole,
     getScriptProduct,
     assertBuyerRole,
+    assertNoUnresolvedManualReview,
     getOriginalPurchase,
     getBuyerScriptContext,
     calculateChangePrice,
