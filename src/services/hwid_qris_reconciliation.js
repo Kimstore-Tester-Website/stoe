@@ -1,6 +1,7 @@
 
 const HwidChangePayment = require('../models/hwid_change_payment')
 const { updateHwidQrisDmStatus } = require('./hwid_qris_dm_status')
+const { logHwidActivity } = require('./hwid_logs')
 const fintar = require('./fintar')
 const {
     processHwidChangeWebhook,
