@@ -171,8 +171,22 @@ async function removeOwnerHwid({ discordId, productId }) {
 
     await assertNoActiveRequest(normalizedDiscordId, product.productId)
 
+    const existing = await ScriptAccess.findOne({
+        discordId: normalizedDiscordId,
+        productId: product.productId,
+        hwidNormalized: { $type: 'string' },
+    }).lean()
+
+    if (!existing) {
+        throw new HwidError(
+            'HWID_NOT_REGISTERED',
+            'No active HWID exists for this buyer and Script Product.'
+        )
+    }
+
     const access = await ScriptAccess.findOneAndUpdate(
         {
+            _id: existing._id,
             discordId: normalizedDiscordId,
             productId: product.productId,
             hwidNormalized: { $type: 'string' },
@@ -199,7 +213,7 @@ async function removeOwnerHwid({ discordId, productId }) {
         action: 'remove',
         discordId: normalizedDiscordId,
         productId: product.productId,
-        oldHwid: access.hwidNormalized,
+        oldHwid: existing.hwidNormalized,
     }
 }
 
