@@ -23,6 +23,7 @@ const {
 
 const {
     reconcileExpiredHwidChangeQrisPayments,
+    reconcileHwidQrisDmStatuses,
 } = require('./src/services/hwid_qris_reconciliation')
 
 const {
@@ -60,6 +61,15 @@ async function runQrisReconciliation(source) {
     } catch (error) {
         console.error(
             `[HWID QRIS RECOVERY] ${source} reconciliation failed:`,
+            error
+        )
+    }
+
+    try {
+        await reconcileHwidQrisDmStatuses(client)
+    } catch (error) {
+        console.error(
+            `[HWID QRIS DM RECOVERY] ${source} status recovery failed:`,
             error
         )
     } finally {
