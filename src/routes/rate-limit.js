@@ -1,5 +1,5 @@
 
-function makeRateLimiter({ max, windowMs }) {
+function makeRateLimiter({ max, windowMs, onLimit }) {
     const hits = new Map()
 
     setInterval(() => {
@@ -19,7 +19,10 @@ function makeRateLimiter({ max, windowMs }) {
         if (!arr) { arr = []; hits.set(ip, arr) }
         while (arr.length && arr[0] <= cutoff) arr.shift()
 
-        if (arr.length >= max) return res.status(429).json({ error: 'Slow down' })
+        if (arr.length >= max) {
+            if (typeof onLimit === 'function') return onLimit(req, res)
+            return res.status(429).json({ error: 'Slow down' })
+        }
         arr.push(now)
         return next()
     }
