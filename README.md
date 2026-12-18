@@ -13,4 +13,19 @@ npm -v
 npm install
 
 # 3. Running bot
-npm start 
+npm start
+
+## HWID
+
+Set these optional environment variables before enabling the HWID panels:
+
+- `HWID_BUYER_PANEL_CHANNEL_ID`: Discord channel ID where the Buyer HWID Control Panel is posted.
+- `HWID_LOG_CHANNEL_ID`: dedicated Discord channel ID for masked HWID activity logs.
+
+The Lua verifier uses the existing GET protocol:
+
+```text
+GET /api/check?script=<productId>&hwid=<rawHwid>&epoch=<unixTimestampSeconds>
+```
+
+The endpoint responds with plain text `OK` or `NO`. The timestamp must be within 120 seconds of server time. Verification checks the Script Product binding and the mapped Discord member's current buyer role. The endpoint does not return the buyer's Discord ID.
