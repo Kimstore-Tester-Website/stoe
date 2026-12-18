@@ -43,25 +43,10 @@ async function assertNoActiveRequest(discordId, productId, session) {
     const active = await query.lean()
 
     if (active && active.applicationStatus !== 'manual_review') {
-        let reviewQuery = HwidChangePayment.exists({
-            discordId,
-            productId,
-            applicationStatus: 'manual_review',
-            manualReviewResolvedAt: null,
-        })
-
-        if (session) {
-            reviewQuery = reviewQuery.session(session)
-        }
-
-        const unresolvedReview = await reviewQuery
-
-        if (!unresolvedReview) {
-            throw new HwidError(
-                'ACTIVE_REQUEST_EXISTS',
-                'This buyer has an active HWID Change payment. Resolve it before making an Owner change.'
-            )
-        }
+        throw new HwidError(
+            'ACTIVE_REQUEST_EXISTS',
+            'This buyer has an active HWID Change payment. Resolve it before making an Owner change.'
+        )
     }
 }
 
@@ -73,22 +58,61 @@ async function resolveOwnerManualReview({
     session,
 }) {
     const options = session ? { session } : {}
+    const now = new Date()
+    const commonSet = {
+        activeRequestKey: null,
+        manualReviewResolvedAt: now,
+        manualReviewResolvedBy: String(actorId || ''),
+        manualReviewResolution: String(resolution || 'Owner reviewed').slice(0, 300),
+        updatedAt: now,
+    }
 
-    return HwidChangePayment.updateMany(
+    await HwidChangePayment.updateMany(
         {
             discordId,
             productId,
             applicationStatus: 'manual_review',
             paymentMethod: { $in: ['lock', 'qris'] },
+            paymentStatus: 'pending',
         },
         {
             $set: {
-                activeRequestKey: null,
-                manualReviewResolvedAt: new Date(),
-                manualReviewResolvedBy: String(actorId || ''),
-                manualReviewResolution: String(resolution || 'Owner reviewed').slice(0, 300),
-                updatedAt: new Date(),
+                ...commonSet,
+                paymentStatus: 'failed',
+                applicationStatus: 'failed',
+                lastError: 'Owner closed the pending HWID request after manual review.',
             },
+        },
+        options
+    )
+
+    await HwidChangePayment.updateMany(
+        {
+            discordId,
+            productId,
+            applicationStatus: 'manual_review',
+            paymentMethod: { $in: ['lock', 'qris'] },
+            paymentStatus: { $in: ['expired', 'failed'] },
+        },
+        {
+            $set: {
+                ...commonSet,
+                applicationStatus: 'failed',
+            },
+        },
+        options
+    )
+
+    await HwidChangePayment.updateMany(
+        {
+            discordId,
+            productId,
+            applicationStatus: 'manual_review',
+            paymentMethod: { $in: ['lock', 'qris'] },
+            paymentStatus: 'paid',
+        },
+        {
+            $set: commonSet,
         },
         options
     )
