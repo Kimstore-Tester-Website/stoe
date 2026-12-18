@@ -202,7 +202,8 @@ async function submitBuyerHwidModal(interaction) {
         const result = await createHwidChangeQris(
             interaction,
             product.productId,
-            hwid
+            hwid,
+            member
         )
 
         if (result.error) {
