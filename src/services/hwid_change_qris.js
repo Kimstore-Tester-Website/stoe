@@ -440,6 +440,7 @@ async function createHwidChangeQris(interaction, productId, newHwid, verifiedMem
                     qrisDmMessageId: message.id,
                     qrisDmAttemptId: null,
                     qrisDmLastError: null,
+                    qrisDmLastStatus: 'pending',
                 },
             }
         )
