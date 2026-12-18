@@ -16,7 +16,6 @@ async function buildBuyerPanelPayload() {
     const [products, totalUsers, totalActiveHwid] = await Promise.all([
         Product.find({
             isScript: true,
-            active: true,
         }).sort({ name: 1 }).limit(25).lean(),
         User.countDocuments({}),
         ScriptAccess.countDocuments({
