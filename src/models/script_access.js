@@ -94,6 +94,17 @@ scriptAccessSchema.index(
     }
 )
 
+
+scriptAccessSchema.index(
+    { hwidNormalized: 1 },
+    {
+        name: 'idx_active_hwid_count',
+        partialFilterExpression: {
+            hwidNormalized: { $type: 'string' },
+        },
+    }
+)
+
 scriptAccessSchema.pre('validate', function (next) {
     if (typeof this.hwid === 'string') {
         const normalized = this.hwid.trim().toLowerCase()
