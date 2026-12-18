@@ -136,10 +136,10 @@ async function addFreeHwid({
                     )
 
                     if (!restored) {
-                        outcome = {
-                            error: 'SCRIPT_ACCESS_ALREADY_EXISTS',
-                        }
-                        return
+                        throw new HwidError(
+                            'SCRIPT_ACCESS_ALREADY_EXISTS',
+                            'An active HWID binding appeared during this Free Add request.'
+                        )
                     }
                 } else {
                     await ScriptAccess.create(
