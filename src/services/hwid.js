@@ -129,7 +129,7 @@ async function assertNoUnresolvedManualReview(discordId, productId) {
     return true
 }
 
-async function getOriginalPurchase(discordId, productId) {
+async function getOriginalPurchase(discordId, productId, session = null) {
     const normalizedDiscordId = String(discordId || '')
     const normalizedProductId = String(productId || '').trim().toLowerCase()
 
@@ -147,7 +147,7 @@ async function getOriginalPurchase(discordId, productId) {
         )
     }
 
-    const purchases = await Purchase.find({
+    let purchaseQuery = Purchase.find({
         discordId: normalizedDiscordId,
         productId: normalizedProductId,
         isScript: true,
@@ -156,8 +156,7 @@ async function getOriginalPurchase(discordId, productId) {
         deliveredAt: {
             $type: 'date',
         },
-    })
-        .select({
+    }).select({
             transactionId: 1,
             totalPriceIDR: 1,
             quantity: 1,
@@ -165,7 +164,12 @@ async function getOriginalPurchase(discordId, productId) {
             deliveredAt: 1,
             createdAt: 1,
         })
-        .lean()
+
+    if (session) {
+        purchaseQuery = purchaseQuery.session(session)
+    }
+
+    const purchases = await purchaseQuery.lean()
 
     purchases.sort((a, b) => {
         const aTime = new Date(
