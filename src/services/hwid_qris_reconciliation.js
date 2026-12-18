@@ -28,6 +28,20 @@ async function reconcileExpiredHwidChangeQrisPayment(request, client) {
         }
     }
 
+    if (request.fintarTerminalCheckedAt) {
+        return {
+            skipped: true,
+            reason: 'provider_terminal_status_already_checked',
+        }
+    }
+
+    const checkedAt = new Date()
+
+    await HwidChangePayment.updateOne(
+        { _id: request._id },
+        { $set: { fintarLastReconciledAt: checkedAt } }
+    )
+
     const transaction = await fintar.getTransaction(
         request.fintarTransactionId
     )
@@ -77,12 +91,9 @@ async function reconcileExpiredHwidChangeQrisPayment(request, client) {
         const released = await HwidChangePayment.updateOne(
             {
                 _id: request._id,
-                paymentStatus: {
-                    $in: ['pending', 'expired', 'failed'],
-                },
-                applicationStatus: {
-                    $nin: ['applied', 'manual_review'],
-                },
+                paymentStatus: { $in: ['pending', 'expired', 'failed'] },
+                applicationStatus: { $nin: ['applied', 'manual_review'] },
+                activeRequestKey: { $type: 'string' },
             },
             {
                 $set: {
@@ -90,14 +101,31 @@ async function reconcileExpiredHwidChangeQrisPayment(request, client) {
                     applicationStatus: 'failed',
                     activeRequestKey: null,
                     lastError: null,
-                    updatedAt: new Date(),
+                    fintarTerminalCheckedAt: checkedAt,
+                    updatedAt: checkedAt,
                 },
             }
+        )
+
+        await HwidChangePayment.updateOne(
+            { _id: request._id, fintarTerminalCheckedAt: null },
+            { $set: { fintarTerminalCheckedAt: checkedAt } }
         )
 
         if (released.modifiedCount === 1) {
             const latest = await HwidChangePayment.findById(request._id)
             await updateHwidQrisDmStatus(client, latest || request)
+            await logHwidActivity(client, {
+                action: 'PAYMENT EXPIRED',
+                actorType: 'System',
+                discordId: request.discordId,
+                productId: request.productId,
+                hwid: request.newHwidNormalized,
+                paymentMethod: 'QRIS',
+                changePriceIDR: request.changePriceIDR,
+                status: 'EXPIRED',
+                reason: 'Fintar transaction canceled',
+            })
         }
 
         return {
@@ -131,6 +159,13 @@ async function reconcileExpiredHwidChangeQrisPayment(request, client) {
         client
     )
 
+    if (status === 'expired' || status === 'failed') {
+        await HwidChangePayment.updateOne(
+            { _id: request._id },
+            { $set: { fintarTerminalCheckedAt: checkedAt } }
+        )
+    }
+
     return {
         ...result,
         locked: false,
@@ -150,6 +185,15 @@ async function reconcileExpiredHwidChangeQrisPayments(client) {
         fintarExpiresAt: {
             $lte: new Date(),
         },
+        fintarTerminalCheckedAt: null,
+        $or: [
+            { fintarLastReconciledAt: null },
+            {
+                fintarLastReconciledAt: {
+                    $lte: new Date(Date.now() - 30000),
+                },
+            },
+        ],
     }).cursor()
 
     let checked = 0
