@@ -2866,6 +2866,7 @@ async function confirmOwnerHwidRemove(interaction) {
             productId: parsed.productId,
             hwid: result.oldHwid,
             paymentMethod: 'OWNER',
+            taxRate: 0,
             status: 'SUCCESS',
         })
 
@@ -2885,6 +2886,7 @@ async function confirmOwnerHwidRemove(interaction) {
             discordId: parsed.discordId,
             productId: parsed.productId,
             paymentMethod: 'OWNER',
+            taxRate: 0,
             status: 'FAILED',
             reason: error.message,
         })
