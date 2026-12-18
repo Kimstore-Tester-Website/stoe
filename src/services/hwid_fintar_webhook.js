@@ -118,6 +118,45 @@ async function processPaidHwidChange(request, client) {
                 throw new Error('HWID payment record disappeared')
             }
 
+            const currentAccess = await ScriptAccess.findOne({
+                discordId: current.discordId,
+                productId: current.productId,
+            }).session(session)
+
+            if (currentAccess?.hwidNormalized === current.newHwidNormalized) {
+                const alreadyFulfilled = await HwidChangePayment.updateOne(
+                    {
+                        _id: current._id,
+                        paymentStatus: { $ne: 'paid' },
+                        applicationStatus: { $ne: 'applied' },
+                    },
+                    {
+                        $set: {
+                            paymentStatus: 'paid',
+                            paidAt: now,
+                            applicationStatus: 'applied',
+                            appliedAt: now,
+                            activeRequestKey: null,
+                            manualReviewResolvedAt: null,
+                            manualReviewResolvedBy: null,
+                            manualReviewResolution: null,
+                            lastError: null,
+                            updatedAt: now,
+                        },
+                    },
+                    { session }
+                )
+
+                if (alreadyFulfilled.modifiedCount === 1) {
+                    outcome = {
+                        paid: true,
+                        applied: true,
+                        latePaymentAlreadyFulfilled: true,
+                    }
+                    return
+                }
+            }
+
             const activeRequestKey =
                 `${current.discordId}:${current.productId}`
 
