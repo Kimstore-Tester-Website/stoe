@@ -412,7 +412,6 @@ function buildHwidProductPickView(user, products) {
         menu.addOptions(products.slice(0, 25).map(product => ({
             label: String(product.name).slice(0, 100),
             value: product.productId,
-            description: `Product ID: ${product.productId}`.slice(0, 100),
         })))
     } else {
         menu.addOptions({
