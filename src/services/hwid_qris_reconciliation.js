@@ -174,6 +174,67 @@ async function reconcileExpiredHwidChangeQrisPayment(request, client) {
     }
 }
 
+
+async function reconcileHwidQrisDmStatuses(client) {
+    const cursor = HwidChangePayment.find({
+        paymentMethod: 'qris',
+        paymentStatus: { $in: ['paid', 'expired', 'failed'] },
+        qrisDmChannelId: { $type: 'string' },
+        qrisDmMessageId: { $type: 'string' },
+        $or: [
+            {
+                paymentStatus: 'paid',
+                applicationStatus: 'applied',
+                qrisDmLastStatus: { $ne: 'success' },
+            },
+            {
+                paymentStatus: 'paid',
+                applicationStatus: 'manual_review',
+                manualReviewResolvedAt: null,
+                qrisDmLastStatus: { $ne: 'manual_review' },
+            },
+            {
+                paymentStatus: 'paid',
+                applicationStatus: 'manual_review',
+                manualReviewResolvedAt: { $ne: null },
+                qrisDmLastStatus: { $ne: 'resolved' },
+            },
+            {
+                paymentStatus: 'paid',
+                applicationStatus: { $nin: ['applied', 'manual_review'] },
+                qrisDmLastStatus: { $ne: 'processing' },
+            },
+            {
+                paymentStatus: 'expired',
+                qrisDmLastStatus: { $ne: 'expired' },
+            },
+            {
+                paymentStatus: 'failed',
+                qrisDmLastStatus: { $ne: 'failed' },
+            },
+        ],
+    }).cursor()
+
+    let checked = 0
+    let updated = 0
+
+    for await (const request of cursor) {
+        checked++
+
+        if (await updateHwidQrisDmStatus(client, request)) {
+            updated++
+        }
+    }
+
+    if (checked > 0) {
+        console.log(
+            `[HWID QRIS DM RECOVERY] Checked: ${checked}, updated: ${updated}`
+        )
+    }
+
+    return { checked, updated }
+}
+
 async function reconcileExpiredHwidChangeQrisPayments(client) {
     const cursor = HwidChangePayment.find({
         paymentMethod: 'qris',
@@ -248,4 +309,5 @@ async function reconcileExpiredHwidChangeQrisPayments(client) {
 module.exports = {
     reconcileExpiredHwidChangeQrisPayment,
     reconcileExpiredHwidChangeQrisPayments,
+    reconcileHwidQrisDmStatuses,
 }
