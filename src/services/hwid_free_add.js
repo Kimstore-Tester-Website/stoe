@@ -55,7 +55,7 @@ async function addFreeHwid({
                     productId: context.product.productId,
                 }).session(session)
 
-                if (existingAccess) {
+                if (existingAccess?.hwidNormalized) {
                     outcome = {
                         error: 'SCRIPT_ACCESS_ALREADY_EXISTS',
                     }
@@ -112,25 +112,56 @@ async function addFreeHwid({
 
                 const boundAt = new Date()
 
-                await ScriptAccess.create(
-                    [{
-                        discordId: context.discordId,
-                        productId: context.product.productId,
-                        hwid: normalizedHwid,
-                        hwidNormalized: normalizedHwid,
-                        originalPurchasePriceIDR:
-                            context.originalPurchase.priceIDR,
-                        originalPurchaseTransactionId:
-                            context.originalPurchase.transactionId,
-                        originalPurchaseAt:
-                            context.originalPurchase.purchasedAt,
-                        boundAt,
-                        lastChangedAt: null,
-                    }],
-                    {
-                        session,
+                if (existingAccess) {
+                    const restored = await ScriptAccess.findOneAndUpdate(
+                        {
+                            _id: existingAccess._id,
+                            discordId: context.discordId,
+                            productId: context.product.productId,
+                            hwidNormalized: null,
+                        },
+                        {
+                            $set: {
+                                hwid: normalizedHwid,
+                                hwidNormalized: normalizedHwid,
+                                boundAt,
+                                lastChangedAt: null,
+                                updatedAt: boundAt,
+                            },
+                        },
+                        {
+                            new: true,
+                            session,
+                        }
+                    )
+
+                    if (!restored) {
+                        outcome = {
+                            error: 'SCRIPT_ACCESS_ALREADY_EXISTS',
+                        }
+                        return
                     }
-                )
+                } else {
+                    await ScriptAccess.create(
+                        [{
+                            discordId: context.discordId,
+                            productId: context.product.productId,
+                            hwid: normalizedHwid,
+                            hwidNormalized: normalizedHwid,
+                            originalPurchasePriceIDR:
+                                context.originalPurchase.priceIDR,
+                            originalPurchaseTransactionId:
+                                context.originalPurchase.transactionId,
+                            originalPurchaseAt:
+                                context.originalPurchase.purchasedAt,
+                            boundAt,
+                            lastChangedAt: null,
+                        }],
+                        {
+                            session,
+                        }
+                    )
+                }
 
                 outcome = {
                     success: true,
