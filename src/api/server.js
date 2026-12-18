@@ -19,7 +19,7 @@ function createServer(client) {
 
     app.use('/api/fintar/webhook', fintarWebhookRoute)
     app.use('/api', depositRoute)
-    app.use('/api/hwid', hwidRoute)
+    app.use('/api', hwidRoute)
 
     return app
 }
