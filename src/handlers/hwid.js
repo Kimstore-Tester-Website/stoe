@@ -231,7 +231,11 @@ async function submitBuyerHwidModal(interaction) {
                 hwid,
                 paymentMethod: 'QRIS',
                 taxRate: 0.3,
-                status: 'FAILED',
+                status: result.error === 'fintar_create_failed'
+                    ? 'UNCERTAIN'
+                    : result.error === 'fintar_invalid_response'
+                        ? 'MANUAL REVIEW'
+                        : 'FAILED',
                 reason: result.error,
             })
 
@@ -241,7 +245,7 @@ async function submitBuyerHwidModal(interaction) {
                 same_hwid: 'The new HWID is identical to your current HWID.',
                 active_payment_exists: 'An HWID Change payment is already active. Check your Discord DMs.',
                 payment_not_pending: 'This payment request is no longer pending.',
-                fintar_create_failed: 'Unable to create the QRIS payment. Do not retry if you already received a payment QR.',
+                fintar_create_failed: 'The payment request outcome is uncertain. Reopen the Buyer Control Panel and use Resume QRIS. Do not create a second payment.',
                 fintar_invalid_response: 'The payment provider returned an invalid response. Do not make a payment. Contact the Store Owner.',
                 payment_state_changed: 'The payment state changed. Contact the Store Owner before trying again.',
                 qris_expired: 'The QRIS payment has expired. Open the panel again to start a new request.',
