@@ -55,7 +55,6 @@ async function resolveOwnerManualReview({
             discordId,
             productId,
             applicationStatus: 'manual_review',
-            activeRequestKey: { $type: 'string' },
             $or: [
                 { paymentMethod: 'lock' },
                 { paymentMethod: 'qris', paymentStatus: 'paid' },
