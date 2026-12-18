@@ -118,6 +118,10 @@ async function updateHwidQrisDmStatus(client, request) {
             return false
         }
 
+        if (latest.qrisDmLastStatus === status) {
+            return true
+        }
+
         const channel = await client.channels.fetch(
             latest.qrisDmChannelId
         )
@@ -147,8 +151,29 @@ async function updateHwidQrisDmStatus(client, request) {
             attachments: [],
         })
 
+        await HwidChangePayment.updateOne(
+            { _id: latest._id },
+            {
+                $set: {
+                    qrisDmLastStatus: status,
+                    qrisDmLastError: null,
+                    updatedAt: new Date(),
+                },
+            }
+        )
+
         return true
     } catch (error) {
+        await HwidChangePayment.updateOne(
+            { _id: request._id },
+            {
+                $set: {
+                    qrisDmLastError: String(error.message).slice(0, 800),
+                    updatedAt: new Date(),
+                },
+            }
+        ).catch(() => {})
+
         console.warn(
             '[HWID QRIS DM STATUS] Failed to update:',
             request.transactionId,
