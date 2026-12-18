@@ -979,4 +979,5 @@ module.exports = {
     processFintarWebhook,
     reconcileExpiredQrisPurchase,
     reconcileExpiredQrisPurchases,
+    validateEventPaymentStatus,
 }
