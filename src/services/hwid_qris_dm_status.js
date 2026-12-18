@@ -1,6 +1,7 @@
 
 const HwidChangePayment = require('../models/hwid_change_payment')
-const { formatIDR } = require('./currency')
+const settings = require('./settings')
+const { formatProductPrice } = require('./currency')
 const config = require('../config')
 
 function resolveHwidQrisStatus(request) {
@@ -104,7 +105,7 @@ function buildHwidQrisDmContent(request, status) {
         `${config.emoji.arrow} Product: **${request.productId}**`,
         `${config.emoji.arrow} Previous HWID: \`${request.oldHwidNormalized}\``,
         `${config.emoji.arrow} Requested HWID: \`${request.newHwidNormalized}\``,
-        `${config.emoji.arrow} Change Price: **${formatIDR(request.changePriceIDR)}**`,
+        `${config.emoji.arrow} Change Price: **${formatProductPrice(request.changePriceIDR, settings.getSync('gtid_buy_rate_dl', 0))}**`,
         `${config.emoji.arrow} Order ID: \`${request.transactionId}\``,
     ].join('\n')
 }

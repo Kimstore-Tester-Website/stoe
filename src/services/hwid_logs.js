@@ -2,7 +2,7 @@
 const config = require('../config')
 const User = require('../models/user')
 const settings = require('./settings')
-const { formatIDR, formatCurrency, idrToWL } = require('./currency')
+const { formatProductPrice } = require('./currency')
 
 function maskBuyerName(value) {
     const name = String(value || 'Buyer').split('#')[0].trim() || 'Buyer'
@@ -29,19 +29,10 @@ function formatChangePrice(details) {
     if (action.includes('ADD') || price === 0) return 'Free'
     if (!Number.isSafeInteger(price) || price <= 0) return '-'
 
-    const formattedPrice = formatIDR(price)
-    const paymentMethod = String(details.paymentMethod || '').trim().toUpperCase()
-
-    if (paymentMethod !== 'LOCK') return formattedPrice
-
-    const buyRateDL = settings.getSync('gtid_buy_rate_dl', 0)
-    const priceWL = idrToWL(price, buyRateDL)
-
-    if (!Number.isSafeInteger(priceWL) || priceWL <= 0) {
-        return `${formattedPrice} / Rate unavailable`
-    }
-
-    return `${formattedPrice} / ${formatCurrency(priceWL)}`
+    return formatProductPrice(
+        price,
+        settings.getSync('gtid_buy_rate_dl', 0)
+    )
 }
 
 async function logHwidActivity(client, details = {}) {

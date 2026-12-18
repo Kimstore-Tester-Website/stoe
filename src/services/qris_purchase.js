@@ -3,7 +3,7 @@ const { AttachmentBuilder } = require('discord.js')
 const User = require('../models/user')
 const Purchase = require('../models/purchase')
 const settings = require('./settings')
-const { idrToWL, formatIDR } = require('./currency')
+const { idrToWL, formatIDR, formatPriceWithWL } = require('./currency')
 const fintar = require('./fintar')
 const config = require('../config')
 const {
@@ -366,13 +366,13 @@ async function createQrisPurchase(
 
     if (purchase.fintarBuyerAmountIDR != null) {
         dmLines.push(
-            `${config.emoji.arrow} Product price: **${formatIDR(purchase.totalPriceIDR)}**`,
+            `${config.emoji.arrow} Product price: **${formatPriceWithWL(purchase.totalPriceIDR, purchase.totalPrice)}**`,
             `${config.emoji.arrow} QRIS fee: **${formatIDR(purchase.fintarFeeIDR || 0)}**`,
             `${config.emoji.arrow} Total to pay: **${formatIDR(purchase.fintarBuyerAmountIDR)}**`
         )
     } else {
         dmLines.push(
-            `${config.emoji.arrow} Amount: **${formatIDR(purchase.totalPriceIDR)}**`
+            `${config.emoji.arrow} Amount: **${formatPriceWithWL(purchase.totalPriceIDR, purchase.totalPrice)}**`
         )
     }
 

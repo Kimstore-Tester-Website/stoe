@@ -61,24 +61,19 @@ function idrToWL(idr, buyRateDL) {
     return Number(wl)
 }
 
+function formatPriceWithWL(priceIDR, priceWL) {
+    if (!Number.isSafeInteger(priceIDR) || priceIDR <= 0) return 'Price unavailable'
+    if (!Number.isSafeInteger(priceWL) || priceWL <= 0) return `${formatIDR(priceIDR)} / Rate unavailable`
+    return `${formatIDR(priceIDR)} / ${formatCurrency(priceWL)}`
+}
+
+function formatProductPrice(priceIDR, buyRateDL) {
+    if (!Number.isSafeInteger(priceIDR) || priceIDR <= 0) return 'Price unavailable'
+    return formatPriceWithWL(priceIDR, idrToWL(priceIDR, buyRateDL))
+}
+
 function buyerPriceText(product, buyRateDL) {
-    if (
-        !Number.isSafeInteger(product.priceIDR) ||
-        product.priceIDR <= 0
-    ) {
-        return 'Price unavailable'
-    }
-
-    const priceWL = idrToWL(
-        product.priceIDR,
-        buyRateDL
-    )
-
-    if (!Number.isSafeInteger(priceWL) || priceWL <= 0) {
-        return `${formatIDR(product.priceIDR)} / Rate unavailable`
-    }
-
-    return `${formatIDR(product.priceIDR)} / ${formatCurrency(priceWL)}`
+    return formatProductPrice(product?.priceIDR, buyRateDL)
 }
 
 module.exports = {
@@ -87,5 +82,7 @@ module.exports = {
     formatCurrency,
     formatIDR,
     buyerPriceText,
+    formatPriceWithWL,
+    formatProductPrice,
     idrToWL,
 }

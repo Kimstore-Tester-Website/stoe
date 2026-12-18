@@ -8,7 +8,8 @@ const HwidChangePayment = require('../models/hwid_change_payment')
 
 const config = require('../config')
 const fintar = require('./fintar')
-const { formatIDR } = require('./currency')
+const settings = require('./settings')
+const { formatIDR, formatProductPrice } = require('./currency')
 
 const {
     HwidError,
@@ -355,9 +356,9 @@ async function createHwidChangeQris(interaction, productId, newHwid, verifiedMem
         `${config.emoji.verify} **Kim Store HWID Change Payment**`,
         '',
         `${config.emoji.arrow} Product HWID: **${product.name}**`,
-        `${config.emoji.arrow} Original script price: **${formatIDR(request.originalPurchasePriceIDR)}**`,
+        `${config.emoji.arrow} Original script price: **${formatProductPrice(request.originalPurchasePriceIDR, settings.getSync('gtid_buy_rate_dl', 0))}**`,
         `${config.emoji.arrow} Change tax: **30%**`,
-        `${config.emoji.arrow} Change price: **${formatIDR(request.changePriceIDR)}**`,
+        `${config.emoji.arrow} Change price: **${formatProductPrice(request.changePriceIDR, settings.getSync('gtid_buy_rate_dl', 0))}**`,
         `${config.emoji.arrow} QRIS fee: **${formatIDR(request.fintarFeeIDR || 0)}**`,
         `${config.emoji.arrow} Total to pay: **${formatIDR(request.fintarBuyerAmountIDR)}**`,
         `${config.emoji.arrow} Order ID: \`${request.transactionId}\``,

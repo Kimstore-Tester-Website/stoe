@@ -10,13 +10,15 @@ const {
     ChannelType,
 } = require('discord.js')
 const config = require('../config')
-const { formatIDR, formatCurrency } = require('./currency')
+const settings = require('./settings')
+const { formatIDR, formatCurrency, formatProductPrice, formatPriceWithWL } = require('./currency')
 
 function productOption(p) {
     const available = p.active && (p.isScript || p.stock.length > 0)
-    const pricePart = Number.isSafeInteger(p.priceIDR) && p.priceIDR > 0
-        ? formatIDR(p.priceIDR)
-        : 'Price not set'
+    const pricePart = formatProductPrice(
+        p.priceIDR,
+        settings.getSync('gtid_buy_rate_dl', 0)
+    )
 
     const detail = p.isScript ? 'Script Access' : `Stock: ${p.stock.length}`
 
@@ -256,7 +258,7 @@ function buildProductMenu(product) {
         `${config.emoji.arrow} Product Name: **${product.name}**`,
         `${config.emoji.arrow} Product ID: **${product.productId}**`,
         `${config.emoji.arrow} Category: **${product.category}**`,
-        `${config.emoji.arrow} Product Price: **${formatIDR(product.priceIDR)}**`,
+        `${config.emoji.arrow} Product Price: **${formatProductPrice(product.priceIDR, settings.getSync('gtid_buy_rate_dl', 0))}**`,
     ]
 
     if (product.isScript) {
@@ -680,7 +682,7 @@ function buildRecoveryDetail(purchase, statusMessage = '') {
         `${config.emoji.arrow} Buyer: <@${purchase.discordId}> (GrowID: **${purchase.growId}**)`,
         `${config.emoji.arrow} Product: **${purchase.productName}** (\`${purchase.productId}\`)`,
         `${config.emoji.arrow} Quantity: **${purchase.quantity}x**`,
-        `${config.emoji.arrow} Total Paid: **${purchase.totalPrice} ${config.emoji.wl}**`,
+        `${config.emoji.arrow} Total Paid: **${formatPriceWithWL(purchase.totalPriceIDR, purchase.totalPrice)}**`,
         `${config.emoji.arrow} Payment Status: **${purchase.paymentStatus}**`,
         `${config.emoji.arrow} Fulfillment Status: **${purchase.fulfillmentStatus}**`,
         `${config.emoji.arrow} Created: ${createdAt}`,

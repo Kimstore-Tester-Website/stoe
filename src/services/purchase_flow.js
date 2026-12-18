@@ -11,7 +11,7 @@ const {
 const config = require('../config')
 const Product = require('../models/product')
 const settings = require('./settings')
-const { formatCurrency, formatIDR, idrToWL } = require('./currency')
+const { formatCurrency, formatIDR, idrToWL, formatPriceWithWL } = require('./currency')
 
 const pendingSelections = new Map()
 const activeConfirmations = new Map()
@@ -136,9 +136,7 @@ async function routePaymentMethodSelect(interaction) {
         ? unitPriceWL * selection.quantity
         : null
 
-    const priceLine = Number.isSafeInteger(totalPriceIDR) && totalPriceIDR > 0
-        ? `${formatIDR(totalPriceIDR)}${Number.isSafeInteger(totalPriceWL) && totalPriceWL > 0 ? ` / ${formatCurrency(totalPriceWL)}` : ''}`
-        : 'Price unavailable'
+    const priceLine = formatPriceWithWL(totalPriceIDR, totalPriceWL)
 
     const methodLabel = paymentMethod === 'lock'
         ? 'Lock Balance'

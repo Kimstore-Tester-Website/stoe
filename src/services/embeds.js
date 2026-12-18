@@ -3,7 +3,7 @@ const path = require('path')
 const config = require('../config')
 const settings = require('./settings')
 const qris = require('./qris')
-const { formatIDR, buyerPriceText, idrToWL } = require('./currency')
+const { formatIDR, buyerPriceText, formatProductPrice } = require('./currency')
 const spacerFile = new AttachmentBuilder(
     path.join(__dirname, '..', '..', 'assets', 'spacer.png'),
     { name: 'spacer.png' }
@@ -88,29 +88,7 @@ function buildProductListPanel(products) {
         let detail
     
         if (product.isScript) {
-            const priceWL = idrToWL(product.priceIDR, rate)
-        
-            let priceText = 'Price unavailable'
-        
-            if (
-                Number.isSafeInteger(product.priceIDR) &&
-                product.priceIDR > 0 &&
-                Number.isSafeInteger(priceWL) &&
-                priceWL > 0
-            ) {
-                const bgl = Math.floor(priceWL / 10000)
-                const dl = Math.floor((priceWL % 10000) / 100)
-                const wl = priceWL % 100
-            
-                const parts = []
-            
-                if (bgl > 0) parts.push(`${bgl} BGL`)
-                if (dl > 0) parts.push(`${dl} DL`)
-                if (wl > 0) parts.push(`${wl} WL`)
-                
-                priceText = `${formatIDR(product.priceIDR)} / ${parts.join(' ')}`
-            }
-        
+            const priceText = formatProductPrice(product.priceIDR, rate)
             detail = `Code: ${product.productId} | Price: ${priceText}`
         } else {
             detail = `Code: ${product.productId} | Stock: ${product.stock.length}`

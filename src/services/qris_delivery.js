@@ -4,6 +4,7 @@ const { AttachmentBuilder } = require('discord.js')
 const config = require('../config')
 const Purchase = require('../models/purchase')
 const { sendBackupDM } = require('./logs')
+const { formatPriceWithWL } = require('./currency')
 const {
     updateQrisDmStatus,
 } = require('./qris_dm_status')
@@ -271,7 +272,7 @@ async function deliverQrisPurchase(client, purchaseId) {
                     `${config.emoji.arrow} Transaction: ${purchase.transactionId}`,
                     `${config.emoji.arrow} Product: ${purchase.productName}`,
                     `${config.emoji.arrow} Quantity: ${purchase.quantity}`,
-                    `${config.emoji.arrow} Total: Rp${purchase.totalPriceIDR.toLocaleString('id-ID')}`,
+                    `${config.emoji.arrow} Total: ${formatPriceWithWL(purchase.totalPriceIDR, purchase.totalPrice)}`,
                 ].join('\n'),
                 [backupAttachment]
             )

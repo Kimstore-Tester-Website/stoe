@@ -1,5 +1,5 @@
 
-const { formatIDR } = require('./currency')
+const { formatPriceWithWL } = require('./currency')
 const Purchase = require('../models/purchase')
 const config = require('../config')
 
@@ -84,7 +84,7 @@ function buildQrisDmContent(purchase, status) {
         '',
         `${config.emoji.arrow} Product: **${purchase.productName}**`,
         `${config.emoji.arrow} Quantity: **${purchase.quantity}**`,
-        `${config.emoji.arrow} ${status === 'success' ? 'Total Paid' : 'Amount'}: **${formatIDR(purchase.totalPriceIDR)}**`,
+        `${config.emoji.arrow} ${status === 'success' ? 'Total Paid' : 'Amount'}: **${formatPriceWithWL(purchase.totalPriceIDR, purchase.totalPrice)}**`,
         `${config.emoji.arrow} Order ID: \`${purchase.transactionId}\``,
     ].join('\n')
 }

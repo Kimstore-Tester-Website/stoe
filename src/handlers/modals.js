@@ -12,7 +12,7 @@ const { publishPurchaseHistory } = require('../services/purchase_history')
 const { consumeCooldown } = require('../services/cooldown')
 const { isOwner } = require('../services/access')
 const qris = require('../services/qris')
-const { formatIDR } = require('../services/currency')
+const { formatIDR, formatPriceWithWL } = require('../services/currency')
 const Product = require('../models/product')
 const { openPaymentMethodSelect } = require('../services/purchase_flow')
 
@@ -176,7 +176,7 @@ async function finishScriptPurchase(
         content: [
             `${config.emoji.success} **Purchase Successful!**`,
             `${config.emoji.arrow} Product: **${product.name}**`,
-            `${config.emoji.arrow} Total Paid: **${formatIDR(totalPriceIDR)} / ${totalPrice} ${config.emoji.wl}**`,
+            `${config.emoji.arrow} Total Paid: **${formatPriceWithWL(totalPriceIDR, totalPrice)}**`,
             `${config.emoji.arrow} Remaining Balance: **${user.getFormattedBalance()}**`,
             '',
             `${config.emoji.fire} You have been granted access! Please check channel <#${product.scriptChannelId}> to get your script.`,
@@ -240,7 +240,7 @@ async function deliverStockPurchase(
                 `${config.emoji.success} **Purchase Successful!**`,
                 `${config.emoji.arrow} Product: **${purchase.productName}**`,
                 `${config.emoji.arrow} Amount: **${items.length}x**`,
-                `${config.emoji.arrow} Total Paid: **${formatIDR(purchase.totalPriceIDR)} / ${purchase.totalPrice} ${config.emoji.wl}**`,
+                `${config.emoji.arrow} Total Paid: **${formatPriceWithWL(purchase.totalPriceIDR, purchase.totalPrice)}**`,
                 `${config.emoji.arrow} Remaining Balance: **${user.getFormattedBalance()}**`,
                 '',
                 `${config.emoji.warning} Save this file, do not share with anyone!`,
@@ -330,7 +330,7 @@ async function deliverStockPurchase(
             `${config.emoji.arrow} User: <@${user.discordId}>`,
             `${config.emoji.arrow} Product: **${purchase.productName}**`,
             `${config.emoji.arrow} Quantity: **${quantity}**`,
-            `${config.emoji.arrow} Total: **${formatIDR(purchase.totalPriceIDR)} / ${purchase.totalPrice} ${config.emoji.wl}**`,
+            `${config.emoji.arrow} Total: **${formatPriceWithWL(purchase.totalPriceIDR, purchase.totalPrice)}**`,
         ].join('\n'),
         [backupAttachment]
     )

@@ -1,7 +1,7 @@
 const config = require('../config')
 const Purchase = require('../models/purchase')
 const User = require('../models/user')
-const { formatIDR } = require('./currency')
+const { formatPriceWithWL } = require('./currency')
 
 function maskBuyerName(value) {
     const name = String(value || 'Buyer').split('#')[0].trim() || 'Buyer'
@@ -67,7 +67,7 @@ async function publishPurchaseHistory(client, purchase) {
 
     lines.push(
         `${config.emoji.arrow} Quantity: **${claimed.quantity}**`,
-        `${config.emoji.arrow} Total: **${formatIDR(claimed.totalPriceIDR)} / ${claimed.totalPrice} ${config.emoji.wl}**`,
+        `${config.emoji.arrow} Total: **${formatPriceWithWL(claimed.totalPriceIDR, claimed.totalPrice)}**`,
         `${config.emoji.arrow} Payment: **${claimed.paymentMethod.toUpperCase()}**`
     )
 

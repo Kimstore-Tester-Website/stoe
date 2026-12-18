@@ -33,7 +33,8 @@ const {
     resolveDelivered,
     addReviewNote,
 } = require('../services/purchase_recovery')
-const { parseCurrencyToWL, formatCurrency, formatIDR } = require('../services/currency')
+const settings = require('../services/settings')
+const { parseCurrencyToWL, formatCurrency, formatIDR, formatProductPrice } = require('../services/currency')
 const { logRestock, sendBackupDM, logDeposit } = require('../services/logs')
 const qrisService = require('../services/qris')
 const { startPanelRefresh } = require('../services/panel_refresh')
@@ -136,7 +137,7 @@ function buildScriptProductStatus(product, successMessage) {
         successMessage,
         `${config.emoji.arrow} Type: **Script Product**`,
         `${config.emoji.arrow} Product ID: **${product.productId}**`,
-        `${config.emoji.arrow} Product Price: **${formatIDR(product.priceIDR)}**`,
+        `${config.emoji.arrow} Product Price: **${formatProductPrice(product.priceIDR, settings.getSync('gtid_buy_rate_dl', 0))}**`,
         `${config.emoji.arrow} Category: **${product.category}**`,
         `${config.emoji.arrow} Channel: ${product.scriptChannelId ? `<#${product.scriptChannelId}>` : '**Not set**'}`,
         `${config.emoji.arrow} Role: ${product.buyerRoleIds.length > 0 ? product.buyerRoleIds.map(id => `<@&${id}>`).join(', ') : '**Not set**'}`,
@@ -843,7 +844,7 @@ async function submitCreate(interaction) {
         `${config.emoji.success} Product **${product.name}** created successfully!`,
         `${config.emoji.arrow} Type: **${product.isScript ? 'Script Product' : 'Normal Product'}**`,
         `${config.emoji.arrow} Product ID: **${product.productId}**`,
-        `${config.emoji.arrow} Price: **${formatIDR(product.priceIDR)}**`,
+        `${config.emoji.arrow} Price: **${formatProductPrice(product.priceIDR, settings.getSync('gtid_buy_rate_dl', 0))}**`,
         `${config.emoji.arrow} Category: **${product.category}**`,
     ].join('\n')
 
@@ -1206,7 +1207,7 @@ async function submitProductFiat(interaction) {
     return interaction.editReply(
         productMenuPayload(
             product,
-            `${config.emoji.success} Product price updated from **${formatIDR(oldPrice)}** to **${formatIDR(newPrice)}**.`
+            `${config.emoji.success} Product price updated from **${formatProductPrice(oldPrice, settings.getSync('gtid_buy_rate_dl', 0))}** to **${formatProductPrice(newPrice, settings.getSync('gtid_buy_rate_dl', 0))}**.`
         )
     )
 }

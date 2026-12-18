@@ -7,6 +7,7 @@ const {
 } = require('discord.js')
 
 const config = require('../config')
+const settings = require('../services/settings')
 const Product = require('../models/product')
 const ScriptAccess = require('../models/script_access')
 const HwidEntitlement = require('../models/hwid_entitlement')
@@ -23,7 +24,7 @@ const { changeHwidWithLock } = require('../services/hwid_change_lock')
 const { createHwidChangeQris } = require('../services/hwid_change_qris')
 const { resetSelectMessage } = require('../services/interaction')
 const { logHwidActivity } = require('../services/hwid_logs')
-const { formatIDR } = require('../services/currency')
+const { formatProductPrice } = require('../services/currency')
 const {
     buildBuyerManagement,
     buildBuyerPanelPayload,
@@ -212,7 +213,7 @@ async function submitBuyerHwidModal(interaction) {
             })
 
             return interaction.editReply(
-                `${config.emoji.success} HWID changed successfully. ${config.emoji.arrow} Deducted: **${result.changePriceIDR.toLocaleString('id-ID')} IDR**.`
+                `${config.emoji.success} HWID changed successfully. ${config.emoji.arrow} Deducted: **${formatProductPrice(result.changePriceIDR, settings.getSync('gtid_buy_rate_dl', 0))}**.`
             )
         }
 
