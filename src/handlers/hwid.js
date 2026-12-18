@@ -133,7 +133,7 @@ function errorMessage(error) {
         HWID_ALREADY_REGISTERED: 'This HWID is already registered to another buyer for this Script Product.',
         HWID_NOT_REGISTERED: 'No active HWID is registered for this Script Product.',
         SAME_HWID: 'The new HWID is identical to your current HWID.',
-        INSUFFICIENT_BALANCE: 'Your Kim Store balance is insufficient.',
+        INSUFFICIENT_BALANCE: 'Your balance is insufficient.',
         ACTIVE_REQUEST_EXISTS: 'An HWID Change request is already active. Wait for it to finish.',
         INVALID_REQUEST_ID: 'The request could not be validated. Please try again.',
     }
@@ -251,7 +251,7 @@ async function submitBuyerHwidModal(interaction) {
         }
 
         return interaction.editReply(
-            `${config.emoji.success} QRIS payment created. ${config.emoji.arrow} Total payment: **${formatIDR(result.request.fintarBuyerAmountIDR)}** (including QRIS fee). Check your Discord DMs for the QR code. Your current HWID remains active until payment is verified.`
+            `${config.emoji.success} QRIS payment created.\n${config.emoji.arrow} Check your Discord DMs for the QR code. Your current HWID remains active until payment is verified.`
         )
     } catch (error) {
         return interaction.editReply(

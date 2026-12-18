@@ -354,7 +354,7 @@ async function createHwidChangeQris(interaction, productId, newHwid, verifiedMem
     const dmContent = [
         `${config.emoji.verify} **Kim Store HWID Change Payment**`,
         '',
-        `${config.emoji.arrow} Product: **${product.name}**`,
+        `${config.emoji.arrow} Product HWID: **${product.name}**`,
         `${config.emoji.arrow} Original script price: **${formatIDR(request.originalPurchasePriceIDR)}**`,
         `${config.emoji.arrow} Change tax: **30%**`,
         `${config.emoji.arrow} Change price: **${formatIDR(request.changePriceIDR)}**`,
@@ -364,8 +364,6 @@ async function createHwidChangeQris(interaction, productId, newHwid, verifiedMem
         `${config.emoji.arrow} Expires: **${expiryText} WIB**`,
         '',
         `${config.emoji.loading} Scan the QR image above to confirm your HWID Change.`,
-        '',
-        'Your current HWID will remain active until payment is verified.',
     ].join('\n')
 
     if (request.qrisDmMessageId) {

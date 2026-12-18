@@ -11,7 +11,8 @@ const Product = require('../models/product')
 const User = require('../models/user')
 const ScriptAccess = require('../models/script_access')
 const PanelState = require('../models/panel_state')
-const { formatIDR } = require('./currency')
+const settings = require('./settings')
+const { formatIDR, formatCurrency, idrToWL } = require('./currency')
 const { calculateChangePrice } = require('./hwid')
 
 async function buildBuyerPanelPayload() {
@@ -93,15 +94,23 @@ async function refreshBuyerHwidPanel(client, guildId) {
 function buildBuyerManagement(product, access, entitlement, activeRequest = null) {
     const currentHwid = access?.hwidNormalized || null
     const lines = [
-        '**HWID Management**',
+        `${config.emoji.verify} **HWID Management**`,
         `${config.emoji.arrow} Script Product: **${product.name}**`,
         `${config.emoji.arrow} Product ID: **${product.productId}**`,
         `${config.emoji.arrow} Current HWID: ${currentHwid ? `\`${currentHwid}\`` : '**Not registered**'}`,
     ]
 
     if (currentHwid && access?.originalPurchasePriceIDR) {
+        const changePriceIDR = calculateChangePrice(access.originalPurchasePriceIDR)
+        const buyRateDL = settings.getSync('gtid_buy_rate_dl', 0)
+        const changePriceWL = idrToWL(changePriceIDR, buyRateDL)    
+
+        const priceText = Number.isSafeInteger(changePriceWL) && changePriceWL > 0
+            ? `${formatIDR(changePriceIDR)} / ${formatCurrency(changePriceWL)}`
+            : `${formatIDR(changePriceIDR)} / Rate unavailable` 
+
         lines.push(
-            `${config.emoji.arrow} Change price: **${formatIDR(calculateChangePrice(access.originalPurchasePriceIDR))}**`
+            `${config.emoji.arrow} Change price: **${priceText}**`
         )
     }
 

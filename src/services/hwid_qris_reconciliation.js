@@ -236,7 +236,7 @@ async function reconcileHwidQrisDmStatuses(client) {
         }
     }
 
-    if (checked > 0) {
+    if (updated > 0) {
         console.log(
             `[HWID QRIS DM RECOVERY] Checked: ${checked}, updated: ${updated}`
         )
@@ -303,9 +303,11 @@ async function reconcileExpiredHwidChangeQrisPayments(client) {
         }
     }
 
-    console.log(
-        `[HWID QRIS RECOVERY] Checked: ${checked}, paid: ${paid}, expired: ${expired}, pending: ${pending}, failed: ${failed}`
-    )
+    if (paid > 0 || expired > 0 || failed > 0) {
+        console.log(
+            `[HWID QRIS RECOVERY] Checked: ${checked}, paid: ${paid}, expired: ${expired}, pending: ${pending}, failed: ${failed}`
+        )
+    }
 
     return {
         checked,

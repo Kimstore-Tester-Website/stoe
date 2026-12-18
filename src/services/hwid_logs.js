@@ -1,6 +1,8 @@
+
 const config = require('../config')
 const User = require('../models/user')
-const { formatIDR } = require('./currency')
+const settings = require('./settings')
+const { formatIDR, formatCurrency, idrToWL } = require('./currency')
 
 function maskBuyerName(value) {
     const name = String(value || 'Buyer').split('#')[0].trim() || 'Buyer'
@@ -30,11 +32,16 @@ function formatChangePrice(details) {
     const formattedPrice = formatIDR(price)
     const paymentMethod = String(details.paymentMethod || '').trim().toUpperCase()
 
-    if (paymentMethod === 'LOCK') {
-        return formattedPrice + ' / LOCK rate'
+    if (paymentMethod !== 'LOCK') return formattedPrice
+
+    const buyRateDL = settings.getSync('gtid_buy_rate_dl', 0)
+    const priceWL = idrToWL(price, buyRateDL)
+
+    if (!Number.isSafeInteger(priceWL) || priceWL <= 0) {
+        return `${formattedPrice} / Rate unavailable`
     }
 
-    return formattedPrice
+    return `${formattedPrice} / ${formatCurrency(priceWL)}`
 }
 
 async function logHwidActivity(client, details = {}) {
@@ -49,7 +56,9 @@ async function logHwidActivity(client, details = {}) {
         const [channel, buyer] = await Promise.all([
             client?.channels?.fetch(channelId),
             details.discordId
-                ? User.findOne({ discordId: String(details.discordId) }).select('discordTag').lean()
+                ? User.findOne({ discordId: String(details.discordId) })
+                    .select('discordTag')
+                    .lean()
                 : Promise.resolve(null),
         ])
 
@@ -58,12 +67,12 @@ async function logHwidActivity(client, details = {}) {
         }
 
         const lines = [
-            ':crown: **HWID ACTIVITY** :crown:',
+            `${config.emoji.crown} **HWID Activity** ${config.emoji.crown}`,
             '',
-            ':vaarrow: Action: **' + formatAction(details.action) + '**',
-            ':vaarrow: Buyer: **' + maskBuyerName(buyer?.discordTag) + '**',
-            ':vaarrow: Product: **' + String(details.productId || '-').slice(0, 100) + '**',
-            ':vaarrow: Change price: **' + formatChangePrice(details) + '**',
+            `${config.emoji.arrow} Action: **${formatAction(details.action)}**`,
+            `${config.emoji.arrow} Buyer: **${maskBuyerName(buyer?.discordTag)}**`,
+            `${config.emoji.arrow} Product: **${String(details.productId || '-').slice(0, 100)}**`,
+            `${config.emoji.arrow} Change price: **${formatChangePrice(details)}**`,
         ]
 
         await channel.send({

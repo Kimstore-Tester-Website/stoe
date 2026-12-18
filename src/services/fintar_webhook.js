@@ -778,9 +778,11 @@ async function reconcileExpiredQrisPurchases(client) {
         }
     }
 
-    console.log(
-        `[QRIS RECOVERY] Checked: ${checked}, released: ${released}, paid: ${paid}, failed: ${failed}`
-    )
+    if (released > 0 || paid > 0 || failed > 0) {
+        console.log(
+            `[QRIS RECOVERY] Checked: ${checked}, released: ${released}, paid: ${paid}, failed: ${failed}`
+        )
+    }
 
     return {
         checked,
