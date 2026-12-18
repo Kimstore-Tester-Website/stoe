@@ -4,7 +4,7 @@ const { formatIDR } = require('./currency')
 
 function maskBuyerName(value) {
     const name = String(value || 'Buyer').split('#')[0].trim() || 'Buyer'
-    return `${name.slice(0, 2)}***`
+    return \`\${name.slice(0, 2)}***\`
 }
 
 function formatAction(value) {
@@ -31,7 +31,7 @@ function formatChangePrice(details) {
     const paymentMethod = String(details.paymentMethod || '').trim().toUpperCase()
 
     if (paymentMethod === 'LOCK') {
-        return `${formattedPrice} / LOCK rate`
+        return \`\${formattedPrice} / LOCK rate\`
     }
 
     return formattedPrice
@@ -58,16 +58,16 @@ async function logHwidActivity(client, details = {}) {
         }
 
         const lines = [
-            `:crown: **HWID ACTIVITY** :crown:`,
+            \`:crown: **HWID ACTIVITY** :crown:\`,
             '',
-            `:vaarrow: Action: **${formatAction(details.action)}**`,
-            `:vaarrow: Buyer: **${maskBuyerName(buyer?.discordTag)}**`,
-            `:vaarrow: Product: **${String(details.productId || '-').slice(0, 100)}**`,
-            `:vaarrow: Change price: **${formatChangePrice(details)}**`,
+            \`:vaarrow: Action: **\${formatAction(details.action)}**\`,
+            \`:vaarrow: Buyer: **\${maskBuyerName(buyer?.discordTag)}**\`,
+            \`:vaarrow: Product: **\${String(details.productId || '-').slice(0, 100)}**\`,
+            \`:vaarrow: Change price: **\${formatChangePrice(details)}**\`,
         ]
 
         await channel.send({
-            content: lines.join('\\n'),
+            content: lines.join('\n'),
             allowedMentions: { parse: [] },
         })
 
