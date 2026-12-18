@@ -178,10 +178,16 @@ async function reconcileExpiredHwidChangeQrisPayment(request, client) {
 async function reconcileHwidQrisDmStatuses(client) {
     const cursor = HwidChangePayment.find({
         paymentMethod: 'qris',
-        paymentStatus: { $in: ['paid', 'expired', 'failed'] },
+        paymentStatus: { $in: ['pending', 'paid', 'expired', 'failed'] },
         qrisDmChannelId: { $type: 'string' },
         qrisDmMessageId: { $type: 'string' },
         $or: [
+            {
+                paymentStatus: 'pending',
+                applicationStatus: 'manual_review',
+                manualReviewResolvedAt: null,
+                qrisDmLastStatus: { $ne: 'manual_review_pending' },
+            },
             {
                 paymentStatus: 'paid',
                 applicationStatus: 'applied',
