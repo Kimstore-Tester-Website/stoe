@@ -29,3 +29,9 @@ GET /api/check?script=<productId>&hwid=<rawHwid>&epoch=<unixTimestampSeconds>
 ```
 
 The endpoint responds with plain text `OK` or `NO`. The timestamp must be within 120 seconds of server time. Verification checks the Script Product binding and the mapped Discord member's current buyer role. The endpoint does not return the buyer's Discord ID. The epoch check is only a freshness check; it is not a cryptographic signature or nonce and does not prevent replay within the accepted time window.
+
+Run the HWID unit tests with:
+
+```bash
+npm test
+```
