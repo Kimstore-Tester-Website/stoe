@@ -22,8 +22,6 @@ async function publishPurchaseHistory(client, purchase) {
         throw new Error('Purchase log channel is not configured')
     }
 
-    // Resolve the destination before claiming the log. A fetch failure is
-    // known to be unsent and can safely be retried by the caller.
     const channel = await client.channels.fetch(channelId)
     if (!channel || typeof channel.send !== 'function') {
         throw new Error('Purchase log channel is unavailable')
@@ -80,8 +78,6 @@ async function publishPurchaseHistory(client, purchase) {
             allowedMentions: { parse: [] },
         })
     } catch (error) {
-        // Discord may have accepted a request even if the client timed out.
-        // Never automatically resend an outcome with an unknown result.
         await Purchase.updateOne(
             { _id: claimed._id, purchaseLogState: 'sending' },
             {

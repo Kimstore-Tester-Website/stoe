@@ -69,7 +69,7 @@ async function restoreStorePanel(client, guildId, intervalSeconds) {
         }
     }
 
-    return restored > 0
+    return restored
 }
 
 module.exports = { startPanelRefresh, restoreStorePanel }

@@ -19,6 +19,10 @@ const {
     sendBackupDM,
 } = require('./logs')
 
+const {
+    processHwidChangeWebhook,
+} = require('./hwid_fintar_webhook')
+
 const { publishPurchaseHistory } = require('./purchase_history')
 
 const SUPPORTED_EVENTS = new Set([
@@ -830,67 +834,74 @@ async function processFintarWebhook(event, client) {
             throw new Error('Rejected non-live Fintar event')
         }
 
-        const purchase = await findAndValidatePurchase(payment)
+        const hwidResult = await processHwidChangeWebhook(
+            event,
+            payment
+        )
 
-        const isPaid =
-            event.type === 'payment.paid' ||
-            payment.status === 'succeeded'
-
-        if (isPaid) {
-            await processPaidPurchase(purchase, client)
-        } else if (
-            event.type === 'payment.expired' ||
-            event.type === 'payment.failed'
-        ) {
-            const expectedStatus =
-                event.type === 'payment.expired'
-                    ? 'expired'
-                    : 'failed'
-
-            if (
-                payment.status &&
-                payment.status !== expectedStatus
+        if (!hwidResult.matched) {
+            const purchase = await findAndValidatePurchase(payment)
+        
+            const isPaid =
+                event.type === 'payment.paid' ||
+                payment.status === 'succeeded'
+        
+            if (isPaid) {
+                await processPaidPurchase(purchase, client)
+            } else if (
+                event.type === 'payment.expired' ||
+                event.type === 'payment.failed'
             ) {
-                throw new Error(
-                    `Unexpected ${event.type} payment status: ${payment.status}`
-                )
-            }
-
-            const terminalUpdate = {
-                paymentStatus: expectedStatus,
-            }
-
-            await Purchase.updateOne(
-                {
-                    _id: purchase._id,
-                    paymentMethod: 'qris',
-                    paymentStatus: 'pending',
-                },
-                {
-                    $set: terminalUpdate,
+                const expectedStatus =
+                    event.type === 'payment.expired'
+                        ? 'expired'
+                        : 'failed'
+            
+                if (
+                    payment.status &&
+                    payment.status !== expectedStatus
+                ) {
+                    throw new Error(
+                        `Unexpected ${event.type} payment status: ${payment.status}`
+                    )
                 }
-            )
-
-            const latest = await Purchase.findById(purchase._id)
-
-            if (
-                !latest ||
-                ![
-                    expectedStatus,
-                    'paid',
-                ].includes(latest.paymentStatus)
-            ) {
-                throw new Error(
-                    'Unable to persist terminal payment state'
+            
+                const terminalUpdate = {
+                    paymentStatus: expectedStatus,
+                }
+            
+                await Purchase.updateOne(
+                    {
+                        _id: purchase._id,
+                        paymentMethod: 'qris',
+                        paymentStatus: 'pending',
+                    },
+                    {
+                        $set: terminalUpdate,
+                    }
                 )
-            }
-
-            if (latest.paymentStatus === expectedStatus) {
-                await updateQrisDmStatus(
-                    client,
-                    latest,
-                    expectedStatus
-                )
+            
+                const latest = await Purchase.findById(purchase._id)
+            
+                if (
+                    !latest ||
+                    ![
+                        expectedStatus,
+                        'paid',
+                    ].includes(latest.paymentStatus)
+                ) {
+                    throw new Error(
+                        'Unable to persist terminal payment state'
+                    )
+                }
+            
+                if (latest.paymentStatus === expectedStatus) {
+                    await updateQrisDmStatus(
+                        client,
+                        latest,
+                        expectedStatus
+                    )
+                }
             }
         }
 

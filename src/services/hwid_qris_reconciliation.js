@@ -1,0 +1,199 @@
+
+const HwidChangePayment = require('../models/hwid_change_payment')
+const fintar = require('./fintar')
+const {
+    processHwidChangeWebhook,
+} = require('./hwid_fintar_webhook')
+
+async function reconcileExpiredHwidChangeQrisPayment(request) {
+    if (
+        !request ||
+        request.paymentMethod !== 'qris' ||
+        !request.fintarTransactionId ||
+        !request.fintarExternalId ||
+        !request.fintarExpiresAt ||
+        new Date(request.fintarExpiresAt).getTime() > Date.now()
+    ) {
+        return {
+            skipped: true,
+            reason: 'not_eligible',
+        }
+    }
+
+    if (request.paymentStatus === 'paid') {
+        return {
+            skipped: true,
+            reason: 'already_paid',
+        }
+    }
+
+    const transaction = await fintar.getTransaction(
+        request.fintarTransactionId
+    )
+
+    const status = String(transaction?.status || '').toLowerCase()
+
+    const valid =
+        transaction &&
+        transaction.id === request.fintarTransactionId &&
+        transaction.external_id === request.fintarExternalId &&
+        transaction.livemode === true &&
+        transaction.payment_method === 'qris' &&
+        String(transaction.currency).toUpperCase() === 'IDR' &&
+        transaction.fee_bearer === 'customer' &&
+        Number.isSafeInteger(Number(transaction.amount)) &&
+        Number.isSafeInteger(Number(transaction.fee)) &&
+        Number.isSafeInteger(Number(transaction.net)) &&
+        Number(transaction.fee) >= 0 &&
+        Number(transaction.net) > 0 &&
+        Number(transaction.amount) ===
+            Number(transaction.fee) + Number(transaction.net) &&
+        Number(transaction.net) === request.changePriceIDR &&
+        Number(transaction.amount) === request.fintarBuyerAmountIDR &&
+        Number(transaction.fee) === request.fintarFeeIDR &&
+        [
+            'pending',
+            'succeeded',
+            'expired',
+            'canceled',
+            'failed',
+        ].includes(status)
+
+    if (!valid) {
+        throw new Error(
+            'Fintar HWID reconciliation response failed validation'
+        )
+    }
+
+    if (status === 'pending') {
+        return {
+            pending: true,
+            locked: true,
+        }
+    }
+
+    if (status === 'canceled') {
+        const released = await HwidChangePayment.updateOne(
+            {
+                _id: request._id,
+                paymentStatus: {
+                    $in: ['pending', 'expired', 'failed'],
+                },
+                applicationStatus: {
+                    $nin: ['applied', 'manual_review'],
+                },
+            },
+            {
+                $set: {
+                    paymentStatus: 'expired',
+                    applicationStatus: 'failed',
+                    activeRequestKey: null,
+                    lastError: null,
+                    updatedAt: new Date(),
+                },
+            }
+        )
+
+        return {
+            expired: released.modifiedCount === 1,
+            locked: false,
+            status,
+        }
+    }
+
+    const eventType = status === 'succeeded'
+        ? 'payment.paid'
+        : status === 'failed'
+            ? 'payment.failed'
+            : 'payment.expired'
+
+    const result = await processHwidChangeWebhook(
+        {
+            livemode: true,
+            type: eventType,
+        },
+        {
+            paymentRequestId: transaction.id,
+            externalId: transaction.external_id,
+            amount: Number(transaction.amount),
+            fee: Number(transaction.fee),
+            net: Number(transaction.net),
+            feeBearer: transaction.fee_bearer,
+            currency: String(transaction.currency).toUpperCase(),
+            status,
+        }
+    )
+
+    return {
+        ...result,
+        locked: false,
+        status,
+    }
+}
+
+async function reconcileExpiredHwidChangeQrisPayments() {
+    const cursor = HwidChangePayment.find({
+        paymentMethod: 'qris',
+        paymentStatus: {
+            $in: ['pending', 'expired', 'failed'],
+        },
+        fintarTransactionId: {
+            $type: 'string',
+        },
+        fintarExpiresAt: {
+            $lte: new Date(),
+        },
+    }).cursor()
+
+    let checked = 0
+    let paid = 0
+    let expired = 0
+    let pending = 0
+    let failed = 0
+
+    for await (const request of cursor) {
+        checked++
+
+        try {
+            const result =
+                await reconcileExpiredHwidChangeQrisPayment(request)
+
+            if (result.paid || result.applied) {
+                paid++
+            }
+
+            if (result.expired || result.failed) {
+                expired++
+            }
+
+            if (result.pending) {
+                pending++
+            }
+        } catch (error) {
+            failed++
+
+            console.error(
+                '[HWID QRIS RECOVERY] Reconciliation failed:',
+                request.transactionId,
+                error.message
+            )
+        }
+    }
+
+    console.log(
+        `[HWID QRIS RECOVERY] Checked: ${checked}, paid: ${paid}, expired: ${expired}, pending: ${pending}, failed: ${failed}`
+    )
+
+    return {
+        checked,
+        paid,
+        expired,
+        pending,
+        failed,
+    }
+}
+
+module.exports = {
+    reconcileExpiredHwidChangeQrisPayment,
+    reconcileExpiredHwidChangeQrisPayments,
+}

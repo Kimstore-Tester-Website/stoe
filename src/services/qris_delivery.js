@@ -276,9 +276,6 @@ async function deliverQrisPurchase(client, purchaseId) {
                 [backupAttachment]
             )
         } catch (backupError) {
-            // Buyer delivery is already confirmed and persisted. A backup
-            // notification failure must never turn a delivered order into
-            // manual_review or trigger any retry of the buyer delivery.
             console.warn(
                 '[QRIS DELIVERY] Backup notification failed:',
                 purchase.transactionId,

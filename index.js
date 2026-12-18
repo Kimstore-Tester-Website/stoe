@@ -1,3 +1,4 @@
+
 const mongoose = require('mongoose')
 
 const config = require('./src/config')
@@ -13,9 +14,16 @@ const migrateBalanceTransactions = require('./src/services/migrate-balance-trans
 const migrateProductPrices = require('./src/services/migrate-product-prices')
 const FintarEvent = require('./src/models/fintar_event')
 const migrateQrisActive = require('./src/services/migrate-qris-active')
+const initializeHwidDatabase = require('./src/services/hwid_database')
+
 const {
     reconcileExpiredQrisPurchases,
 } = require('./src/services/fintar_webhook')
+
+const {
+    reconcileExpiredHwidChangeQrisPayments,
+} = require('./src/services/hwid_qris_reconciliation')
+
 const {
     updateQrisDmStatus,
 } = require('./src/services/qris_dm_status')
@@ -40,7 +48,16 @@ async function runQrisReconciliation(source) {
         await reconcileExpiredQrisPurchases(client)
     } catch (error) {
         console.error(
-            `[QRIS RECOVERY] ${source} reconciliation failed:`,
+            `[QRIS RECOVERY] ${source} purchase reconciliation failed:`,
+            error
+        )
+    }
+
+    try {
+        await reconcileExpiredHwidChangeQrisPayments()
+    } catch (error) {
+        console.error(
+            `[HWID QRIS RECOVERY] ${source} reconciliation failed:`,
             error
         )
     } finally {
@@ -64,6 +81,8 @@ async function start() {
 
     console.log('[DB] Transaction-capable MongoDB topology confirmed')
 
+    await initializeHwidDatabase()
+
     await migrateGrowIdNormalization()
     console.log('[DB] GrowID normalization ready')
 
@@ -71,38 +90,38 @@ async function start() {
     console.log('[DB] Product IDR price migration ready')
 
     await migrateBalanceTransactions()
-    console.log('[DB] Balance transaction ledger ready')  
-      
-    await migrateQrisActive()   
+    console.log('[DB] Balance transaction ledger ready')
 
-    await Purchase.collection.createIndex(  
-        { discordId: 1 },   
-        {   
-            unique: true,   
-            partialFilterExpression: {  
-                qrisActive: true,   
-            },  
-            name: 'uniq_qris_active_per_discord',   
-        }   
-    )   
+    await migrateQrisActive()
 
-    console.log('[DB] QRIS active purchase protection ready')   
+    await Purchase.collection.createIndex(
+        { discordId: 1 },
+        {
+            unique: true,
+            partialFilterExpression: {
+                qrisActive: true,
+            },
+            name: 'uniq_qris_active_per_discord',
+        }
+    )
+
+    console.log('[DB] QRIS active purchase protection ready')
 
     await Purchase.collection.createIndex(
         { transactionId: 1 },
         {
             unique: true,
-            name: 'uniq_purchase_transaction_id'
+            name: 'uniq_purchase_transaction_id',
         }
     )
-    
+
     await FintarEvent.collection.createIndex(
         { eventId: 1 },
         {
             unique: true,
-            name: 'uniq_fintar_event_id'
+            name: 'uniq_fintar_event_id',
         }
-    )   
+    )
 
     console.log('[DB] Fintar webhook event idempotency index ready')
     console.log('[DB] Purchase idempotency index ready')
@@ -112,7 +131,7 @@ async function start() {
         {
             unique: true,
             sparse: true,
-            name: 'uniq_deposit_transaction_id'
+            name: 'uniq_deposit_transaction_id',
         }
     )
 
@@ -129,15 +148,15 @@ async function start() {
         {
             paymentStatus: 'paid',
             fulfillmentStatus: {
-                $in: ['pending', 'delivering']
-            }
+                $in: ['pending', 'delivering'],
+            },
         },
         {
             $set: {
                 fulfillmentStatus: 'manual_review',
                 lastDeliveryError:
-                    'Bot restarted before fulfillment was safely confirmed. Verify delivery manually. Automatic redelivery is disabled.'
-            }
+                    'Bot restarted before fulfillment was safely confirmed. Verify delivery manually. Automatic redelivery is disabled.',
+            },
         }
     )
 
@@ -149,7 +168,6 @@ async function start() {
         console.log('[RECOVERY] No interrupted purchases found')
     }
 
-
     client.once('ready', async () => {
         await runQrisReconciliation('Startup')
 
@@ -160,7 +178,7 @@ async function start() {
         qrisReconciliationInterval.unref()
 
         console.log(
-            '[QRIS RECOVERY] Periodic expiry check enabled (every 10 seconds)'
+            '[QRIS RECOVERY] Purchase and HWID recovery enabled (every 10 seconds)'
         )
 
         const recoveryCursor = Purchase.find({
@@ -182,7 +200,6 @@ async function start() {
 
     await client.login(config.token)
     console.log('[BOT] Discord client logged in')
-
 
     server = app.listen(PORT, '0.0.0.0', () => {
         console.log(

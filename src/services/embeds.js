@@ -80,41 +80,42 @@ function buildProductListPanel(products) {
         .setDescription(storeDescription(products).slice(0, 4096))
         .setImage('attachment://spacer.png')
 
+
     const options = products.slice(0, 25).map(product => {
         const available = product.active &&
             (product.isScript || product.stock.length > 0)
-
-        const priceWL = idrToWL(product.priceIDR, rate)
-
-        let priceText = 'Price unavailable'
-
-        if (
-            Number.isSafeInteger(product.priceIDR) &&
-            product.priceIDR > 0 &&
-            Number.isSafeInteger(priceWL) &&
-            priceWL > 0
-        ) {
-            const bgl = Math.floor(priceWL / 10000)
-            const dl = Math.floor((priceWL % 10000) / 100)
-            const wl = priceWL % 100
-
-            const parts = []
-
-            if (bgl > 0) parts.push(`${bgl} BGL`)
-            if (dl > 0) parts.push(`${dl} DL`)
-            if (wl > 0) parts.push(`${wl} WL`)
-
-            priceText = `${formatIDR(product.priceIDR)} / ${parts.join(' ')}`
+    
+        let detail
+    
+        if (product.isScript) {
+            const priceWL = idrToWL(product.priceIDR, rate)
+        
+            let priceText = 'Price unavailable'
+        
+            if (
+                Number.isSafeInteger(product.priceIDR) &&
+                product.priceIDR > 0 &&
+                Number.isSafeInteger(priceWL) &&
+                priceWL > 0
+            ) {
+                const bgl = Math.floor(priceWL / 10000)
+                const dl = Math.floor((priceWL % 10000) / 100)
+                const wl = priceWL % 100
+            
+                const parts = []
+            
+                if (bgl > 0) parts.push(`${bgl} BGL`)
+                if (dl > 0) parts.push(`${dl} DL`)
+                if (wl > 0) parts.push(`${wl} WL`)
+                
+                priceText = `${formatIDR(product.priceIDR)} / ${parts.join(' ')}`
+            }
+        
+            detail = `Code: ${product.productId} | Price: ${priceText}`
+        } else {
+            detail = `Code: ${product.productId} | Stock: ${product.stock.length}`
         }
-
-        const detail = [
-            `Code: ${product.productId}`,
-            `Price: ${priceText}`,
-            ...(!product.isScript
-                ? [`Stock: ${product.stock.length}`]
-                : []),
-        ].join(' | ')
-
+    
         return {
             label: product.name.slice(0, 100),
             description: detail.slice(0, 100),
@@ -122,6 +123,7 @@ function buildProductListPanel(products) {
             emoji: available ? config.emoji.success : config.emoji.error,
         }
     })
+    
 
     if (options.length === 0) {
         options.push({

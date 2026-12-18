@@ -228,7 +228,6 @@ async function routeBuyButton(interaction) {
             })
         }
 
-        // Existing Lock purchase flow remains unchanged.
         clearActiveConfirmation(userId)
 
         return executePurchase(

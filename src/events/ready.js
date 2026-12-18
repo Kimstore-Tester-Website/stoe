@@ -84,7 +84,9 @@ module.exports = {
 
             try {
                 const restored = await restoreStorePanel(client, guild.id, STORE_INTERVAL)
-                if (restored) console.log(`[PANEL] Store panel restored for guild ${guild.id}`)
+                if (restored > 0) {
+                    console.log(`[PANEL] Restored ${restored} store panel(s) for guild ${guild.id}`)
+                }
             } catch (err) {
                 console.error(`[PANEL] Store panel recovery failed for guild ${guild.id}:`, err.message)
             }

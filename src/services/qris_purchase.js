@@ -136,7 +136,7 @@ async function createQrisPurchase(
             external_id: externalId,
             payment_methods: ['qris'],
             fee_bearer: 'customer',
-            expires_in_minutes: 5,
+            expires_in_minutes: 3,
             customer: {
                 name: interaction.user.username,
                 email: `${String(user.growId).trim().toLowerCase()}@gmail.com`,

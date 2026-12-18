@@ -153,7 +153,6 @@ function verifyWebhookSignature(rawBody, headers) {
         )
     }
 
-    // Legacy header compatibility.
     const legacySignature = headers['fintar-signature']
 
     if (typeof legacySignature !== 'string') {
