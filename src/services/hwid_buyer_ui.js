@@ -26,12 +26,12 @@ async function buildBuyerPanelPayload() {
     const embed = new EmbedBuilder()
         .setColor(config.colors.info)
         .setDescription([
-            '**Buyer HWID Control Panel**',
+            `${config.emoji.verify} **Buyer HWID Control Panel**`,
             '',
             `${config.emoji.arrow} Total Users: **${totalUsers.toLocaleString('en-US')}**`,
             `${config.emoji.arrow} Total HWID Active: **${totalActiveHwid.toLocaleString('en-US')}**`,
             '',
-            'Select a Script Product to manage your HWID.',
+            `${config.emoji.faq} Select a Script Product to manage your HWID.`,
         ].join('\n'))
 
     const menu = new StringSelectMenuBuilder()
@@ -42,14 +42,16 @@ async function buildBuyerPanelPayload() {
 
     if (products.length > 0) {
         menu.addOptions(products.map(product => ({
-            label: String(product.name).slice(0, 100),
-            value: product.productId,
-            description: `Product ID: ${product.productId}`.slice(0, 100),
+        label: String(product.name).slice(0, 100),
+        value: product.productId,
+        emoji: config.emoji.success,
+        description: `Product ID: ${product.productId}`.slice(0, 100),
         })))
     } else {
         menu.addOptions({
             label: 'No Script Products available',
             value: 'hwid_none',
+            emoji: config.emoji.error,
             description: 'There are no active Script Products',
         })
         menu.setDisabled(true)
