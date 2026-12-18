@@ -160,6 +160,10 @@ async function reconcileExpiredHwidChangeQrisPayment(request, client) {
         client
     )
 
+    if (!result.matched) {
+        throw new Error('HWID payment could not be matched during reconciliation')
+    }
+
     if (status === 'expired' || status === 'failed') {
         await HwidChangePayment.updateOne(
             { _id: request._id },
