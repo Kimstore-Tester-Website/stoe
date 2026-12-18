@@ -43,10 +43,25 @@ async function assertNoActiveRequest(discordId, productId, session) {
     const active = await query.lean()
 
     if (active && active.applicationStatus !== 'manual_review') {
-        throw new HwidError(
-            'ACTIVE_REQUEST_EXISTS',
-            'This buyer has an active HWID Change payment. Resolve it before making an Owner change.'
-        )
+        let reviewQuery = HwidChangePayment.exists({
+            discordId,
+            productId,
+            applicationStatus: 'manual_review',
+            manualReviewResolvedAt: null,
+        })
+
+        if (session) {
+            reviewQuery = reviewQuery.session(session)
+        }
+
+        const unresolvedReview = await reviewQuery
+
+        if (!unresolvedReview) {
+            throw new HwidError(
+                'ACTIVE_REQUEST_EXISTS',
+                'This buyer has an active HWID Change payment. Resolve it before making an Owner change.'
+            )
+        }
     }
 }
 
