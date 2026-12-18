@@ -137,6 +137,7 @@ async function getOriginalPurchase(discordId, productId) {
         },
     })
         .sort({
+            paymentPaidAt: 1,
             deliveredAt: 1,
             createdAt: 1,
             transactionId: 1,
