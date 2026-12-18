@@ -101,6 +101,18 @@ function buildBuyerManagement(product, access, entitlement, activeRequest = null
         if (
             activeRequest.paymentMethod === 'qris' &&
             activeRequest.paymentStatus === 'pending' &&
+            activeRequest.applicationStatus === 'pending' &&
+            activeRequest.fintarExpiresAt &&
+            new Date(activeRequest.fintarExpiresAt).getTime() <= Date.now()
+        ) {
+            lines.push(
+                '',
+                `${config.emoji.warning} The QRIS session has expired and its final payment status is being checked.`,
+                'Do not create another payment until reconciliation finishes.'
+            )
+        } else if (
+            activeRequest.paymentMethod === 'qris' &&
+            activeRequest.paymentStatus === 'pending' &&
             activeRequest.applicationStatus === 'pending'
         ) {
             lines.push(
