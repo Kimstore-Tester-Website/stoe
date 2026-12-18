@@ -21,7 +21,7 @@ const PanelState = require('../models/panel_state')
 const mongoose = require('mongoose')
 
 const { isOwner } = require('../services/access')
-const { setOwnerHwid, removeOwnerHwid } = require('../services/hwid_owner')
+const { setOwnerHwid, removeOwnerHwid, resolveOwnerManualReview } = require('../services/hwid_owner')
 const { logHwidActivity } = require('../services/hwid_logs')
 const { refreshBuyerHwidPanel } = require('../services/hwid_buyer_ui')
 const { getOrCreateUser, addBalance, removeBalance, escapeRegExp } = require('../services/store')
@@ -2851,6 +2851,7 @@ async function confirmOwnerHwidRemove(interaction) {
 
     try {
         const result = await removeOwnerHwid(parsed)
+        await resolveOwnerManualReview({ ...parsed, actorId: interaction.user.id, resolution: 'Owner removed the HWID binding' })
         await refreshBuyerHwidPanel(interaction.client, interaction.guild?.id)
 
         await logHwidActivity(interaction.client, {
@@ -2911,6 +2912,11 @@ async function submitOwnerHwidModal(interaction, action) {
             ...parsed,
             newHwid: hwid,
             action,
+        })
+        await resolveOwnerManualReview({
+            ...parsed,
+            actorId: interaction.user.id,
+            resolution: `Owner ${action}d HWID binding`,
         })
         await refreshBuyerHwidPanel(interaction.client, interaction.guild?.id)
 
