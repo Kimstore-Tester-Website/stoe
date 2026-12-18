@@ -790,6 +790,26 @@ async function reconcileExpiredQrisPurchases(client) {
     }
 }
 
+function validateEventPaymentStatus(eventType, paymentStatus) {
+    const accepted = {
+        'payment.paid': ['succeeded'],
+        'payment.expired': ['expired', 'canceled'],
+        'payment.failed': ['failed'],
+    }
+
+    const allowed = accepted[eventType]
+
+    if (!allowed) {
+        throw new Error(`Unsupported Fintar payment event: ${eventType}`)
+    }
+
+    if (paymentStatus !== null && !allowed.includes(paymentStatus)) {
+        throw new Error(
+            `Fintar event/status mismatch: ${eventType} with ${paymentStatus}`
+        )
+    }
+}
+
 async function processFintarWebhook(event, client) {
     if (
         !event ||
@@ -808,6 +828,7 @@ async function processFintarWebhook(event, client) {
     }
 
     const payment = validatePaymentData(event.data)
+    validateEventPaymentStatus(event.type, payment.status)
 
     const eventRecord = await createOrLoadEvent(
         event,
@@ -842,9 +863,7 @@ async function processFintarWebhook(event, client) {
         if (!hwidResult.matched) {
             const purchase = await findAndValidatePurchase(payment)
         
-            const isPaid =
-                event.type === 'payment.paid' ||
-                payment.status === 'succeeded'
+            const isPaid = event.type === 'payment.paid'
         
             if (isPaid) {
                 await processPaidPurchase(purchase, client)
