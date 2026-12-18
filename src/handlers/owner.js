@@ -24,6 +24,7 @@ const { isOwner } = require('../services/access')
 const { setOwnerHwid, removeOwnerHwid, resolveOwnerManualReview } = require('../services/hwid_owner')
 const { logHwidActivity } = require('../services/hwid_logs')
 const { refreshBuyerHwidPanel } = require('../services/hwid_buyer_ui')
+const { updateHwidQrisDmStatus } = require('../services/hwid_qris_dm_status')
 const { getOrCreateUser, addBalance, removeBalance, escapeRegExp } = require('../services/store')
 const {
     listManualReview,
@@ -2852,6 +2853,8 @@ async function confirmOwnerHwidRemove(interaction) {
     try {
         const result = await removeOwnerHwid(parsed)
         await resolveOwnerManualReview({ ...parsed, actorId: interaction.user.id, resolution: 'Owner removed the HWID binding' })
+        const reviewed = await HwidChangePayment.findOne({ discordId: parsed.discordId, productId: parsed.productId, paymentStatus: 'paid', applicationStatus: 'manual_review' }).sort({ createdAt: -1 })
+        if (reviewed) await updateHwidQrisDmStatus(interaction.client, reviewed)
         await refreshBuyerHwidPanel(interaction.client, interaction.guild?.id)
 
         await logHwidActivity(interaction.client, {
@@ -2916,8 +2919,12 @@ async function submitOwnerHwidModal(interaction, action) {
         await resolveOwnerManualReview({
             ...parsed,
             actorId: interaction.user.id,
-            resolution: `Owner ${action}d HWID binding`,
+            resolution: action === 'add'
+                ? 'Owner added the HWID binding'
+                : 'Owner changed the HWID binding',
         })
+        const reviewed = await HwidChangePayment.findOne({ discordId: parsed.discordId, productId: parsed.productId, paymentStatus: 'paid', applicationStatus: 'manual_review' }).sort({ createdAt: -1 })
+        if (reviewed) await updateHwidQrisDmStatus(interaction.client, reviewed)
         await refreshBuyerHwidPanel(interaction.client, interaction.guild?.id)
 
         await logHwidActivity(interaction.client, {
