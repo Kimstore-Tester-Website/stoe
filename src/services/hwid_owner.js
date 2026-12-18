@@ -217,7 +217,7 @@ async function removeOwnerHwid({ discordId, productId }) {
         throw new HwidError('INVALID_DISCORD_ID', 'Invalid Discord ID.')
     }
 
-    const product = await getScriptProduct(productId)
+    const product = await getOwnerScriptProduct(productId)
 
     await assertNoActiveRequest(normalizedDiscordId, product.productId)
 
