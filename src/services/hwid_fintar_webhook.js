@@ -291,13 +291,14 @@ async function processHwidChangeWebhook(event, payment, client) {
             const guildId = client?.guilds?.cache?.first()?.id
             await refreshBuyerHwidPanel(client, guildId)
         }
-        await logHwidActivity(client, {
+        if (!result.duplicate) await logHwidActivity(client, {
             action: 'CHANGE',
             actorType: 'System',
             discordId: request.discordId,
             productId: request.productId,
             hwid: request.newHwidNormalized,
             paymentMethod: 'QRIS',
+            taxRate: request.taxRate,
             changePriceIDR: request.changePriceIDR,
             status: result.applied
                 ? 'APPLIED'
