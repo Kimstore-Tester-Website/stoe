@@ -9,18 +9,45 @@ const {
 } = require('./hwid')
 
 async function assertNoActiveRequest(discordId, productId) {
-    const active = await HwidChangePayment.exists({
+    const active = await HwidChangePayment.findOne({
         discordId,
         productId,
         activeRequestKey: { $type: 'string' },
-    })
+    }).select({ applicationStatus: 1 }).lean()
 
-    if (active) {
+    if (active && active.applicationStatus !== 'manual_review') {
         throw new HwidError(
             'ACTIVE_REQUEST_EXISTS',
             'This buyer has an active HWID Change payment. Resolve it before making an Owner change.'
         )
     }
+}
+
+
+async function resolveOwnerManualReview({
+    discordId,
+    productId,
+    actorId,
+    resolution,
+}) {
+    await HwidChangePayment.updateMany(
+        {
+            discordId,
+            productId,
+            paymentStatus: 'paid',
+            applicationStatus: 'manual_review',
+            activeRequestKey: { $type: 'string' },
+        },
+        {
+            $set: {
+                activeRequestKey: null,
+                manualReviewResolvedAt: new Date(),
+                manualReviewResolvedBy: String(actorId || ''),
+                manualReviewResolution: String(resolution || 'Owner reviewed').slice(0, 300),
+                updatedAt: new Date(),
+            },
+        }
+    )
 }
 
 async function setOwnerHwid({
@@ -220,4 +247,5 @@ async function removeOwnerHwid({ discordId, productId }) {
 module.exports = {
     setOwnerHwid,
     removeOwnerHwid,
+    resolveOwnerManualReview,
 }
