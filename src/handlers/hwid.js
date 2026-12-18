@@ -14,6 +14,7 @@ const HwidEntitlement = require('../models/hwid_entitlement')
 const {
     getScriptProduct,
     assertBuyerRole,
+    getBuyerScriptContext,
     HwidError,
 } = require('../services/hwid')
 const { addFreeHwid } = require('../services/hwid_free_add')
@@ -52,8 +53,12 @@ async function openBuyerProduct(interaction) {
     }
 
     const member = await getMember(interaction)
-    const product = await getScriptProduct(productId)
-    assertBuyerRole(member, product)
+    const context = await getBuyerScriptContext(
+        interaction.user.id,
+        productId,
+        member
+    )
+    const product = context.product
 
     const access = await ScriptAccess.findOne({
         discordId: interaction.user.id,
