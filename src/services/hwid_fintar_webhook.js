@@ -261,9 +261,24 @@ async function processHwidChangeWebhook(event, payment) {
         throw new Error('Rejected non-live HWID Fintar event')
     }
 
-    const isPaid =
-        event.type === 'payment.paid' ||
-        payment.status === 'succeeded'
+    const expectedStatuses = {
+        'payment.paid': ['succeeded'],
+        'payment.expired': ['expired', 'canceled'],
+        'payment.failed': ['failed'],
+    }
+
+    const allowedStatuses = expectedStatuses[event.type]
+
+    if (
+        !allowedStatuses ||
+        (payment.status && !allowedStatuses.includes(payment.status))
+    ) {
+        throw new Error(
+            `HWID Fintar event/status mismatch: ${event.type} with ${payment.status}`
+        )
+    }
+
+    const isPaid = event.type === 'payment.paid'
 
     if (isPaid) {
         return {
