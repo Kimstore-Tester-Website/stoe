@@ -1,0 +1,114 @@
+const {
+    EmbedBuilder,
+    ActionRowBuilder,
+    StringSelectMenuBuilder,
+    ButtonBuilder,
+    ButtonStyle,
+} = require('discord.js')
+
+const config = require('../config')
+const Product = require('../models/product')
+const User = require('../models/user')
+const ScriptAccess = require('../models/script_access')
+
+async function buildBuyerPanelPayload() {
+    const [products, totalUsers, totalActiveHwid] = await Promise.all([
+        Product.find({
+            isScript: true,
+            active: true,
+        }).sort({ name: 1 }).limit(25).lean(),
+        User.countDocuments({}),
+        ScriptAccess.countDocuments({
+            hwidNormalized: { $type: 'string' },
+        }),
+    ])
+
+    const embed = new EmbedBuilder()
+        .setColor(config.colors.info)
+        .setDescription([
+            '**Buyer HWID Control Panel**',
+            '',
+            `${config.emoji.arrow} Total Users: **${totalUsers.toLocaleString('en-US')}**`,
+            `${config.emoji.arrow} Total HWID Active: **${totalActiveHwid.toLocaleString('en-US')}**`,
+            '',
+            'Select a Script Product to manage your HWID.',
+        ].join('\n'))
+
+    const menu = new StringSelectMenuBuilder()
+        .setCustomId('hwid_buyer_product')
+        .setPlaceholder('Select your Script Product')
+        .setMinValues(1)
+        .setMaxValues(1)
+
+    if (products.length > 0) {
+        menu.addOptions(products.map(product => ({
+            label: String(product.name).slice(0, 100),
+            value: product.productId,
+            description: `Product ID: ${product.productId}`.slice(0, 100),
+        })))
+    } else {
+        menu.addOptions({
+            label: 'No Script Products available',
+            value: 'hwid_none',
+            description: 'There are no active Script Products',
+        })
+        menu.setDisabled(true)
+    }
+
+    return {
+        embeds: [embed],
+        components: [
+            new ActionRowBuilder().addComponents(menu),
+        ],
+    }
+}
+
+function buildBuyerManagement(product, access, entitlement) {
+    const currentHwid = access?.hwidNormalized || null
+    const lines = [
+        '**HWID Management**',
+        `${config.emoji.arrow} Script Product: **${product.name}**`,
+        `${config.emoji.arrow} Product ID: **${product.productId}**`,
+        `${config.emoji.arrow} Current HWID: ${currentHwid ? `\`${currentHwid}\`` : '**Not registered**'}`,
+    ]
+
+    const buttons = []
+
+    if (currentHwid) {
+        buttons.push(
+            new ButtonBuilder()
+                .setCustomId(`hwid_buyer_change_lock_${product.productId}`)
+                .setLabel('Change with Balance')
+                .setStyle(ButtonStyle.Primary),
+            new ButtonBuilder()
+                .setCustomId(`hwid_buyer_change_qris_${product.productId}`)
+                .setLabel('Change with QRIS')
+                .setStyle(ButtonStyle.Secondary)
+        )
+    } else if (!entitlement?.freeAddUsed) {
+        buttons.push(
+            new ButtonBuilder()
+                .setCustomId(`hwid_buyer_add_${product.productId}`)
+                .setLabel('Free Add')
+                .setStyle(ButtonStyle.Success)
+        )
+    } else {
+        lines.push(
+            '',
+            `${config.emoji.warning} Your lifetime Free Add has already been used. Contact the Store Owner if you need help.`
+        )
+    }
+
+    return {
+        content: lines.join('\n'),
+        embeds: [],
+        components: buttons.length
+            ? [new ActionRowBuilder().addComponents(buttons)]
+            : [],
+    }
+}
+
+module.exports = {
+    buildBuyerPanelPayload,
+    buildBuyerManagement,
+}
