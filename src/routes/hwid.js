@@ -13,6 +13,7 @@ const router = express.Router()
 const limited = makeRateLimiter({
     max: 120,
     windowMs: 60 * 1000,
+    onLimit: (req, res) => res.status(200).type('text/plain').send('NO'),
 })
 
 async function verifyHwid(client, productId, rawHwid) {
