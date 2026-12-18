@@ -44,6 +44,7 @@ async function logHwidActivity(client, details = {}) {
             `Product: **${String(details.productId || '-').slice(0, 100)}**`,
             `HWID: \`${maskHwid(details.hwid)}\``,
             `Payment: **${details.paymentMethod || '-'}**`,
+            `Tax: **${Number.isFinite(details.taxRate) ? `${Math.round(details.taxRate * 100)}%` : '-'}**`,
             `Change price: **${Number.isSafeInteger(details.changePriceIDR) ? formatIDR(details.changePriceIDR) : '-'}**`,
             `Status: **${String(details.status || '-').slice(0, 100)}**`,
             `Time: <t:${Math.floor(Date.now() / 1000)}:F>`,
