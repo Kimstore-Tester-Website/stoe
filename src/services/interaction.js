@@ -1,9 +1,9 @@
-const { ActionRowBuilder, MessageFlags } = require('discord.js')
+const { ActionRowBuilder } = require('discord.js')
 
 function resetSelectMessage(interaction) {
     const message = interaction.message
 
-    if (!message || message.flags?.has(MessageFlags.Ephemeral)) {
+    if (!message) {
         return Promise.resolve()
     }
 
