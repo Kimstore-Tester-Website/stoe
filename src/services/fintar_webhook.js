@@ -879,7 +879,8 @@ async function processFintarWebhook(event, client) {
             
                 if (
                     payment.status &&
-                    payment.status !== expectedStatus
+                    payment.status !== expectedStatus &&
+                    !(expectedStatus === 'expired' && payment.status === 'canceled')
                 ) {
                     throw new Error(
                         `Unexpected ${event.type} payment status: ${payment.status}`
