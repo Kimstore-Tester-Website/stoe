@@ -333,6 +333,26 @@ async function resumeBuyerQris(interaction, productId) {
         )
 
         if (result.error) {
+            await logHwidActivity(interaction.client, {
+                action: 'CHANGE REQUEST RESUME',
+                actorType: 'Buyer',
+                actorId: interaction.user.id,
+                discordId: interaction.user.id,
+                productId: product.productId,
+                hwid: request.newHwidNormalized,
+                paymentMethod: 'QRIS',
+                taxRate: request.taxRate,
+                changePriceIDR: request.changePriceIDR,
+                status: result.error === 'fintar_create_failed'
+                    ? 'UNCERTAIN'
+                    : result.error === 'fintar_invalid_response'
+                        ? 'MANUAL REVIEW'
+                        : result.error === 'qris_expired'
+                            ? 'EXPIRED PENDING RECONCILIATION'
+                            : 'FAILED',
+                reason: result.error,
+            })
+
             const errors = {
                 fintar_create_failed: 'Fintar could not confirm the original request yet. You can safely use Resume QRIS again later.',
                 fintar_invalid_response: 'The provider response requires Owner review. Do not create another payment.',
