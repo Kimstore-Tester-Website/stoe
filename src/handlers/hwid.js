@@ -259,6 +259,19 @@ async function submitBuyerHwidModal(interaction) {
             )
         }
 
+        await logHwidActivity(interaction.client, {
+            action: 'CHANGE REQUEST',
+            actorType: 'Buyer',
+            actorId: interaction.user.id,
+            discordId: interaction.user.id,
+            productId: product.productId,
+            hwid,
+            paymentMethod: 'QRIS',
+            taxRate: 0.3,
+            changePriceIDR: result.request?.changePriceIDR,
+            status: result.dmSent ? 'PENDING' : 'PENDING DM UNCONFIRMED',
+        })
+
         if (!result.dmSent) {
             return interaction.editReply(
                 `${config.emoji.warning} QRIS request was created, but the payment DM could not be confirmed. Check your DMs before trying again. Order ID: \`${result.request.transactionId}\``
