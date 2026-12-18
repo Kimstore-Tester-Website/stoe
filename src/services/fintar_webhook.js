@@ -20,8 +20,8 @@ const {
 } = require('./logs')
 
 const {
-    processHwidChangeWebhook,
-} = require('./hwid_fintar_webhook')
+    processLicenseTransferWebhook,
+} = require('./license_transfer_fintar_webhook')
 
 const { publishPurchaseHistory } = require('./purchase_history')
 
@@ -857,13 +857,13 @@ async function processFintarWebhook(event, client) {
             throw new Error('Rejected non-live Fintar event')
         }
 
-        const hwidResult = await processHwidChangeWebhook(
+        const licenseResult = await processLicenseTransferWebhook(
             event,
             payment,
             client
         )
 
-        if (!hwidResult.matched) {
+        if (!licenseResult.matched) {
             const purchase = await findAndValidatePurchase(payment)
         
             const isPaid = event.type === 'payment.paid'

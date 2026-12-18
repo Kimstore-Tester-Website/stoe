@@ -3,7 +3,7 @@ const Product = require('../models/product')
 const PanelState = require('../models/panel_state')
 const { buildControlPanel } = require('../services/owner_ui')
 const { restoreStorePanel } = require('../services/panel_refresh')
-const { buildBuyerPanelPayload } = require('../services/hwid_buyer_ui')
+const { buildBuyerPanelPayload } = require('../services/license_buyer_ui')
 
 const STORE_INTERVAL = 30
 function isAllowedChannel(channelId) {
@@ -71,8 +71,8 @@ async function ensureControlPanel(client, guild) {
 }
 
 
-async function ensureBuyerHwidPanel(client, guild) {
-    const channelId = config.hwidBuyerPanelChannelId
+async function ensureBuyerLicensePanel(client, guild) {
+    const channelId = config.licenseIdentityBuyerPanelChannelId
 
     if (!channelId) {
         return
@@ -88,13 +88,13 @@ async function ensureBuyerHwidPanel(client, guild) {
         const permissions = channel.permissionsFor(guild.members.me)
 
         if (!permissions || !permissions.has('SendMessages')) {
-            console.warn(`[HWID PANEL] Missing SendMessages permission in channel ${channelId}`)
+            console.warn(`[LICENSE PANEL] Missing SendMessages permission in channel ${channelId}`)
             return
         }
 
         const state = await PanelState.findOne({
             guildId: guild.id,
-            kind: 'hwid_buyer',
+            kind: 'licenseIdentity_buyer',
         })
 
         if (state?.channelId === channel.id && state.messageId) {
@@ -110,10 +110,10 @@ async function ensureBuyerHwidPanel(client, guild) {
         const message = await channel.send(await buildBuyerPanelPayload())
 
         await PanelState.findOneAndUpdate(
-            { guildId: guild.id, kind: 'hwid_buyer' },
+            { guildId: guild.id, kind: 'licenseIdentity_buyer' },
             {
                 guildId: guild.id,
-                kind: 'hwid_buyer',
+                kind: 'licenseIdentity_buyer',
                 channelId: channel.id,
                 messageId: message.id,
                 updatedAt: new Date(),
@@ -121,9 +121,9 @@ async function ensureBuyerHwidPanel(client, guild) {
             { upsert: true }
         )
 
-        console.log(`[HWID PANEL] Buyer panel ready in channel ${channel.id}`)
+        console.log(`[LICENSE PANEL] Buyer panel ready in channel ${channel.id}`)
     } catch (error) {
-        console.error(`[HWID PANEL] Could not prepare buyer panel in guild ${guild.id}:`, error.message)
+        console.error(`[LICENSE PANEL] Could not prepare buyer panel in guild ${guild.id}:`, error.message)
     }
 }
 
@@ -141,9 +141,9 @@ module.exports = {
             }
 
             try {
-                await ensureBuyerHwidPanel(client, guild)
+                await ensureBuyerLicensePanel(client, guild)
             } catch (err) {
-                console.error(`[HWID PANEL] Bootstrap failed for guild ${guild.id}:`, err.message)
+                console.error(`[LICENSE PANEL] Bootstrap failed for guild ${guild.id}:`, err.message)
             }
 
             try {
