@@ -4,6 +4,7 @@ const mongoose = require('mongoose')
 const ScriptAccess = require('../models/script_access')
 const HwidChangePayment = require('../models/hwid_change_payment')
 const { updateHwidQrisDmStatus } = require('./hwid_qris_dm_status')
+const { logHwidActivity } = require('./hwid_logs')
 
 function validateHwidPayment(request, payment) {
     if (!request) {
@@ -285,6 +286,21 @@ async function processHwidChangeWebhook(event, payment, client) {
         const result = await processPaidHwidChange(request)
         const latest = await HwidChangePayment.findById(request._id)
         await updateHwidQrisDmStatus(client, latest || request)
+        await logHwidActivity(client, {
+            action: 'CHANGE',
+            actorType: 'System',
+            discordId: request.discordId,
+            productId: request.productId,
+            hwid: request.newHwidNormalized,
+            paymentMethod: 'QRIS',
+            changePriceIDR: request.changePriceIDR,
+            status: result.applied
+                ? 'APPLIED'
+                : result.manualReview
+                    ? 'MANUAL REVIEW'
+                    : 'PAID',
+            reason: result.reason || latest?.lastError || null,
+        })
 
         return {
             matched: true,
@@ -345,6 +361,16 @@ async function processHwidChangeWebhook(event, payment, client) {
     }
 
     await updateHwidQrisDmStatus(client, latest)
+    await logHwidActivity(client, {
+        action: latest.paymentStatus === 'expired' ? 'PAYMENT EXPIRED' : 'PAYMENT FAILED',
+        actorType: 'System',
+        discordId: latest.discordId,
+        productId: latest.productId,
+        hwid: latest.newHwidNormalized,
+        paymentMethod: 'QRIS',
+        changePriceIDR: latest.changePriceIDR,
+        status: latest.paymentStatus.toUpperCase(),
+    })
 
     return {
         matched: true,
