@@ -11,6 +11,8 @@ const Product = require('../models/product')
 const User = require('../models/user')
 const ScriptAccess = require('../models/script_access')
 const PanelState = require('../models/panel_state')
+const { formatIDR } = require('./currency')
+const { calculateChangePrice } = require('./hwid')
 
 async function buildBuyerPanelPayload() {
     const [products, totalUsers, totalActiveHwid] = await Promise.all([
@@ -96,6 +98,12 @@ function buildBuyerManagement(product, access, entitlement, activeRequest = null
         `${config.emoji.arrow} Product ID: **${product.productId}**`,
         `${config.emoji.arrow} Current HWID: ${currentHwid ? `\`${currentHwid}\`` : '**Not registered**'}`,
     ]
+
+    if (currentHwid && access?.originalPurchasePriceIDR) {
+        lines.push(
+            `${config.emoji.arrow} Change price: **${formatIDR(calculateChangePrice(access.originalPurchasePriceIDR))}**`
+        )
+    }
 
     const buttons = []
 
