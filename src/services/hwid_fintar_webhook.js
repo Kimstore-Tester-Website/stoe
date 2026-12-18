@@ -3,6 +3,7 @@ const mongoose = require('mongoose')
 
 const ScriptAccess = require('../models/script_access')
 const HwidChangePayment = require('../models/hwid_change_payment')
+const { updateHwidQrisDmStatus } = require('./hwid_qris_dm_status')
 
 function validateHwidPayment(request, payment) {
     if (!request) {
@@ -248,7 +249,7 @@ async function processPaidHwidChange(request) {
     }
 }
 
-async function processHwidChangeWebhook(event, payment) {
+async function processHwidChangeWebhook(event, payment, client) {
     const request = await findHwidChangePayment(payment)
 
     if (!request) {
@@ -281,9 +282,13 @@ async function processHwidChangeWebhook(event, payment) {
     const isPaid = event.type === 'payment.paid'
 
     if (isPaid) {
+        const result = await processPaidHwidChange(request)
+        const latest = await HwidChangePayment.findById(request._id)
+        await updateHwidQrisDmStatus(client, latest || request)
+
         return {
             matched: true,
-            ...(await processPaidHwidChange(request)),
+            ...result,
         }
     }
 
@@ -337,6 +342,8 @@ async function processHwidChangeWebhook(event, payment) {
     ) {
         throw new Error('Unable to persist HWID terminal payment state')
     }
+
+    await updateHwidQrisDmStatus(client, latest)
 
     return {
         matched: true,
