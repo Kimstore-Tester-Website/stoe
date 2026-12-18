@@ -141,6 +141,16 @@ const hwidChangePaymentSchema = new mongoose.Schema({
         default: null,
     },
 
+    fintarLastReconciledAt: {
+        type: Date,
+        default: null,
+    },
+
+    fintarTerminalCheckedAt: {
+        type: Date,
+        default: null,
+    },
+
     fintarQrString: {
         type: String,
         default: null,
