@@ -79,7 +79,7 @@ async function markPaidForManualReview(request, reason) {
     }
 }
 
-async function processPaidHwidChange(request) {
+async function processPaidHwidChange(request, client) {
     if (
         request.paymentStatus === 'paid' &&
         request.applicationStatus === 'applied'
@@ -119,7 +119,7 @@ async function processPaidHwidChange(request) {
             }
 
             if (
-                current.applicationStatus === 'manual_review' &&
+                ['manual_review', 'failed'].includes(current.applicationStatus) &&
                 current.manualReviewResolvedAt &&
                 ['pending', 'expired', 'failed'].includes(current.paymentStatus)
             ) {
@@ -146,10 +146,37 @@ async function processPaidHwidChange(request) {
                 )
 
                 if (reopened.modifiedCount === 1) {
+                    const displaced = await HwidChangePayment.findOneAndUpdate(
+                        {
+                            _id: { $ne: current._id },
+                            discordId: current.discordId,
+                            productId: current.productId,
+                            activeRequestKey: `${current.discordId}:${current.productId}`,
+                            paymentStatus: 'pending',
+                            applicationStatus: 'pending',
+                        },
+                        {
+                            $set: {
+                                applicationStatus: 'manual_review',
+                                activeRequestKey: null,
+                                manualReviewResolvedAt: null,
+                                manualReviewResolvedBy: null,
+                                manualReviewResolution: null,
+                                lastError: 'An earlier QRIS payment was confirmed after Owner review. This newer request is paused for Owner review.',
+                                updatedAt: now,
+                            },
+                        },
+                        {
+                            new: true,
+                            session,
+                        }
+                    )
+
                     outcome = {
                         paid: true,
                         manualReview: true,
                         reason: 'late_payment_after_owner_resolution',
+                        displacedRequestId: displaced?._id || null,
                     }
                     return
                 }
@@ -280,6 +307,28 @@ async function processPaidHwidChange(request) {
             throw new Error('HWID payment processing returned no result')
         }
 
+        if (outcome.displacedRequestId) {
+            const displaced = await HwidChangePayment.findById(
+                outcome.displacedRequestId
+            )
+
+            if (displaced) {
+                await updateHwidQrisDmStatus(client, displaced)
+                await logHwidActivity(client, {
+                    action: 'REQUEST PAUSED',
+                    actorType: 'System',
+                    discordId: displaced.discordId,
+                    productId: displaced.productId,
+                    hwid: displaced.newHwidNormalized,
+                    paymentMethod: displaced.paymentMethod.toUpperCase(),
+                    taxRate: displaced.taxRate,
+                    changePriceIDR: displaced.changePriceIDR,
+                    status: 'MANUAL REVIEW',
+                    reason: 'An earlier QRIS payment was confirmed after Owner review.',
+                })
+            }
+        }
+
         return outcome
     } catch (error) {
         if (error?.code === 11000) {
@@ -328,7 +377,7 @@ async function processHwidChangeWebhook(event, payment, client) {
     const isPaid = event.type === 'payment.paid'
 
     if (isPaid) {
-        const result = await processPaidHwidChange(request)
+        const result = await processPaidHwidChange(request, client)
         const latest = await HwidChangePayment.findById(request._id)
         await updateHwidQrisDmStatus(client, latest || request)
         if (result.applied) {
