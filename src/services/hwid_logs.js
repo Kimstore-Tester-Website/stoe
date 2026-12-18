@@ -14,6 +14,8 @@ function maskHwid(value) {
 function maskDiscordId(value) {
     const id = String(value || '')
 
+    if (!id) return '-'
+
     if (id.length <= 8) {
         return '*'.repeat(id.length)
     }
