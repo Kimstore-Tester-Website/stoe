@@ -57,7 +57,7 @@ async function logHwidActivity(client, details = {}) {
         ]
 
         await channel.send({
-            content: lines.join('\\n'),
+            content: lines.join('\n'),
             allowedMentions: { parse: [] },
         })
 
