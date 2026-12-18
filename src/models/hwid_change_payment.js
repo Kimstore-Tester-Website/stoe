@@ -177,6 +177,22 @@ const hwidChangePaymentSchema = new mongoose.Schema({
         default: null,
     },
 
+    manualReviewResolvedAt: {
+        type: Date,
+        default: null,
+    },
+
+    manualReviewResolvedBy: {
+        type: String,
+        default: null,
+    },
+
+    manualReviewResolution: {
+        type: String,
+        default: null,
+        maxlength: 300,
+    },
+
     lastError: {
         type: String,
         default: null,
