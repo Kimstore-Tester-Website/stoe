@@ -4,6 +4,13 @@ const { formatIDR } = require('./currency')
 const config = require('../config')
 
 function resolveHwidQrisStatus(request) {
+    if (
+        request.paymentStatus === 'pending' &&
+        request.applicationStatus === 'manual_review'
+    ) {
+        return 'manual_review_pending'
+    }
+
     if (request.paymentStatus === 'paid') {
         if (request.applicationStatus === 'applied') {
             return 'success'
@@ -44,6 +51,14 @@ function buildHwidQrisDmContent(request, status) {
             `${config.emoji.arrow} Your payment has been verified.`,
             `${config.emoji.arrow} Your HWID change requires manual review.`,
             `${config.emoji.arrow} Your previous HWID remains active until the issue is resolved.`,
+            `${config.emoji.arrow} Please contact the Store Owner.`,
+        ],
+
+        manual_review_pending: [
+            `${config.emoji.warning} **REQUEST PAUSED FOR OWNER REVIEW**`,
+            '',
+            `${config.emoji.arrow} This QRIS request needs manual review before it can continue.`,
+            `${config.emoji.arrow} Do not pay this QR code unless the Store Owner confirms it is still valid.`,
             `${config.emoji.arrow} Please contact the Store Owner.`,
         ],
 
