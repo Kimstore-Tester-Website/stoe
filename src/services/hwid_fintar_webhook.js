@@ -64,6 +64,9 @@ async function markPaidForManualReview(request, reason) {
                 paymentStatus: 'paid',
                 paidAt: new Date(),
                 applicationStatus: 'manual_review',
+                manualReviewResolvedAt: null,
+                manualReviewResolvedBy: null,
+                manualReviewResolution: null,
                 lastError: String(reason).slice(0, 1000),
                 updatedAt: new Date(),
             },
@@ -113,6 +116,43 @@ async function processPaidHwidChange(request) {
 
             if (!current) {
                 throw new Error('HWID payment record disappeared')
+            }
+
+            if (
+                current.applicationStatus === 'manual_review' &&
+                current.manualReviewResolvedAt &&
+                ['pending', 'expired', 'failed'].includes(current.paymentStatus)
+            ) {
+                const reopened = await HwidChangePayment.updateOne(
+                    {
+                        _id: current._id,
+                        paymentStatus: { $in: ['pending', 'expired', 'failed'] },
+                        applicationStatus: 'manual_review',
+                        manualReviewResolvedAt: { $ne: null },
+                    },
+                    {
+                        $set: {
+                            paymentStatus: 'paid',
+                            paidAt: now,
+                            applicationStatus: 'manual_review',
+                            manualReviewResolvedAt: null,
+                            manualReviewResolvedBy: null,
+                            manualReviewResolution: null,
+                            lastError: 'Fintar confirmed payment after Owner had resolved the earlier manual review. Owner review is required again.',
+                            updatedAt: now,
+                        },
+                    },
+                    { session }
+                )
+
+                if (reopened.modifiedCount === 1) {
+                    outcome = {
+                        paid: true,
+                        manualReview: true,
+                        reason: 'late_payment_after_owner_resolution',
+                    }
+                    return
+                }
             }
 
             if (
@@ -178,6 +218,9 @@ async function processPaidHwidChange(request) {
                             paymentStatus: 'paid',
                             paidAt: now,
                             applicationStatus: 'manual_review',
+                            manualReviewResolvedAt: null,
+                            manualReviewResolvedBy: null,
+                            manualReviewResolution: null,
                             lastError:
                                 'Payment succeeded, but the original HWID binding was no longer active. Owner review is required.',
                             updatedAt: now,
@@ -199,8 +242,9 @@ async function processPaidHwidChange(request) {
                     _id: current._id,
                     paymentStatus: { $ne: 'paid' },
                     applicationStatus: {
-                        $nin: ['applied', 'manual_review'],
+                        $in: ['pending', 'manual_review'],
                     },
+                    manualReviewResolvedAt: null,
                 },
                 {
                     $set: {
