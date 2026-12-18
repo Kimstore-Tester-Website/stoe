@@ -10,7 +10,9 @@ function resolveHwidQrisStatus(request) {
         }
 
         if (request.applicationStatus === 'manual_review') {
-            return 'manual_review'
+            return request.manualReviewResolvedAt
+                ? 'resolved'
+                : 'manual_review'
         }
 
         return 'processing'
@@ -43,6 +45,14 @@ function buildHwidQrisDmContent(request, status) {
             `${config.emoji.arrow} Your HWID change requires manual review.`,
             `${config.emoji.arrow} Your previous HWID remains active until the issue is resolved.`,
             `${config.emoji.arrow} Please contact the Store Owner.`,
+        ],
+
+        resolved: [
+            `${config.emoji.success} **OWNER REVIEW COMPLETED**`,
+            '',
+            `${config.emoji.arrow} Your payment was verified.`,
+            `${config.emoji.arrow} The Store Owner has completed the manual review.`,
+            `${config.emoji.arrow} Check your current HWID in the Buyer Control Panel.`,
         ],
 
         processing: [
