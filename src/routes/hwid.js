@@ -11,38 +11,24 @@ const { makeRateLimiter } = require('./rate-limit')
 
 const router = express.Router()
 const limited = makeRateLimiter({
-    max: 30,
+    max: 120,
     windowMs: 60 * 1000,
 })
 
-router.post('/verify', limited, async (req, res) => {
-    const { productId, hwid } = req.body || {}
-
+async function verifyHwid(client, productId, rawHwid) {
     if (
         typeof productId !== 'string' ||
         productId.trim().length < 1 ||
         productId.trim().length > 100 ||
-        typeof hwid !== 'string'
+        typeof rawHwid !== 'string'
     ) {
-        return res.status(400).json({
-            valid: false,
-            error: 'Invalid request',
-        })
+        return false
     }
 
     let normalizedHwid
 
     try {
-        normalizedHwid = normalizeHwid(hwid)
-    } catch (error) {
-        if (error instanceof HwidError) {
-            return res.status(200).json({ valid: false })
-        }
-
-        throw error
-    }
-
-    try {
+        normalizedHwid = normalizeHwid(rawHwid)
         const product = await getScriptProduct(productId.trim().toLowerCase())
 
         const access = await ScriptAccess.findOne({
@@ -54,17 +40,13 @@ router.post('/verify', limited, async (req, res) => {
         }).lean()
 
         if (!access) {
-            return res.status(200).json({ valid: false })
+            return false
         }
 
-        const client = req.app.get('discordClient')
         const guild = client?.guilds?.cache?.first()
 
         if (!guild) {
-            return res.status(503).json({
-                valid: false,
-                error: 'Verification temporarily unavailable',
-            })
+            throw new Error('Discord guild is unavailable')
         }
 
         let member
@@ -76,26 +58,49 @@ router.post('/verify', limited, async (req, res) => {
             })
         } catch (error) {
             if (error?.code === 10007 || error?.code === 10013) {
-                return res.status(200).json({ valid: false })
+                return false
             }
 
             throw error
         }
 
-        return res.status(200).json({
-            valid: hasRequiredRole(member, product),
-        })
+        return hasRequiredRole(member, product)
     } catch (error) {
         if (error instanceof HwidError) {
-            return res.status(200).json({ valid: false })
+            return false
         }
 
+        throw error
+    }
+}
+
+router.get('/check', limited, async (req, res) => {
+    const script = req.query?.script
+    const hwid = req.query?.hwid
+    const epoch = Number(req.query?.epoch)
+    const now = Math.floor(Date.now() / 1000)
+
+    const freshTimestamp =
+        Number.isSafeInteger(epoch) &&
+        Math.abs(now - epoch) <= 120
+
+    if (!freshTimestamp) {
+        return res.status(200).type('text/plain').send('NO')
+    }
+
+    try {
+        const client = req.app.get('discordClient')
+        const valid = await verifyHwid(client, script, hwid)
+
+        return res.status(200)
+            .type('text/plain')
+            .send(valid ? 'OK' : 'NO')
+    } catch (error) {
         console.error('[HWID API] Verification failed:', error.message)
 
-        return res.status(503).json({
-            valid: false,
-            error: 'Verification temporarily unavailable',
-        })
+        return res.status(200)
+            .type('text/plain')
+            .send('NO')
     }
 })
 
