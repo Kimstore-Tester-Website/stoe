@@ -13,65 +13,110 @@ const router = express.Router()
 const limited = makeRateLimiter({
     max: 120,
     windowMs: 60 * 1000,
-    onLimit: (req, res) => res.status(200).type('text/plain').send('NO'),
+    onLimit: (req, res) =>
+        res.status(429).type('text/plain').send('RETRY'),
 })
 
 async function verifyLicense(client, productId, rawLicense) {
     if (
         typeof productId !== 'string' ||
         productId.trim().length < 1 ||
-        productId.trim().length > 100 ||
-        typeof rawLicense !== 'string'
+        productId.trim().length > 100
     ) {
-        return false
+        return {
+            valid: false,
+            productName: null,
+            reason: 'INVALID_PRODUCT',
+        }
     }
+
+    let product
+
+    try {
+        product = await getScriptProduct(productId.trim().toLowerCase())
+    } catch (error) {
+        if (error instanceof LicenseError) {
+            return {
+                valid: false,
+                productName: null,
+                reason: error.code,
+            }
+        }
+
+        throw error
+    }
+
+    const productName = String(product.name || 'Unknown Product')
 
     let normalizedLicense
 
     try {
         normalizedLicense = normalizeLicenseIdentity(rawLicense)
-        const product = await getScriptProduct(productId.trim().toLowerCase())
-
-        const access = await ScriptAccess.findOne({
-            productId: product.productId,
-            licenseIdentity: normalizedLicense,
-        }).select({
-            discordId: 1,
-            _id: 0,
-        }).lean()
-
-        if (!access) {
-            return false
-        }
-
-        const guild = client?.guilds?.cache?.first()
-
-        if (!guild) {
-            throw new Error('Discord guild is unavailable')
-        }
-
-        let member
-
-        try {
-            member = await guild.members.fetch({
-                user: access.discordId,
-                force: true,
-            })
-        } catch (error) {
-            if (error?.code === 10007 || error?.code === 10013) {
-                return false
-            }
-
-            throw error
-        }
-
-        return hasRequiredRole(member, product)
     } catch (error) {
         if (error instanceof LicenseError) {
-            return false
+            return {
+                valid: false,
+                productName,
+                reason: error.code,
+            }
         }
 
         throw error
+    }
+
+    const access = await ScriptAccess.findOne({
+        productId: product.productId,
+        licenseIdentity: normalizedLicense,
+    }).select({
+        discordId: 1,
+        _id: 0,
+    }).lean()
+
+    if (!access) {
+        return {
+            valid: false,
+            productName,
+            reason: 'LICENSE_NOT_REGISTERED',
+        }
+    }
+
+    const guild = client?.guilds?.cache?.first()
+
+    if (!guild) {
+        throw new Error('Discord guild is unavailable')
+    }
+
+    let member
+
+    try {
+        member = await guild.members.fetch({
+            user: access.discordId,
+            force: true,
+        })
+    } catch (error) {
+        if (error?.code === 10007 || error?.code === 10013) {
+            return {
+                valid: false,
+                productName,
+                reason: 'DISCORD_MEMBER_NOT_FOUND',
+            }
+        }
+
+        throw error
+    }
+
+    if (!hasRequiredRole(member, product)) {
+        return {
+            valid: false,
+            productName,
+            reason: 'MISSING_SCRIPT_ROLE',
+        }
+    }
+
+    return {
+        valid: true,
+        productName,
+        reason: null,
     }
 }
 
@@ -88,22 +133,41 @@ router.get('/check', limited, async (req, res) => {
         Math.abs(now - epoch) <= 120
 
     if (!freshTimestamp) {
-        return res.status(200).type('text/plain').send('NO')
+        return res.status(200)
+            .type('text/plain')
+            .send('NO||INVALID_TIMESTAMP')
     }
 
     try {
         const client = req.app.get('discordClient')
-        const valid = await verifyLicense(client, script, licenseIdentity)
+        const result = await verifyLicense(
+            client,
+            script,
+            licenseIdentity
+        )
+
+        const encodedName = encodeURIComponent(
+            result.productName || ''
+        )
+
+        if (!result.valid) {
+            return res.status(200)
+                .type('text/plain')
+                .send(`NO|${encodedName}|${result.reason}`)
+        }
 
         return res.status(200)
             .type('text/plain')
-            .send(valid ? `OK|${now}|${licenseIdentity}` : 'NO')
+            .send(
+                `OK|${now}|${licenseIdentity}|${encodedName}`
+            )
     } catch (error) {
         console.error('[LICENSE API] Verification failed:', error.message)
 
-        return res.status(200)
+        return res.status(503)
+            .set('Retry-After', '5')
             .type('text/plain')
-            .send('NO')
+            .send('TEMPORARY_ERROR')
     }
 })
 
