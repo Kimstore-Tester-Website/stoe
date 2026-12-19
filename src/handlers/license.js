@@ -124,7 +124,7 @@ async function sendLicenseGetter(interaction, kind, productId) {
             '4. Click **I Have Run the Script** below and paste the copied identity.',
             '',
             `This identity will be used to ${labels[kind]}.`,
-        ].join('\\n'),
+        ].join('\n'),
         files: [
             new AttachmentBuilder(
                 path.join(__dirname, '../../assets/license_getter.lua'),
