@@ -162,8 +162,14 @@ function buildScriptProductStatus(product, successMessage) {
 }
 
 async function controlPayload(statusMessage = '') {
-    const products = await Product.find({})
-    return buildControlPanel(products, statusMessage)
+    const [products, activeLicenses] = await Promise.all([
+        Product.find({}),
+        ScriptAccess.countDocuments({
+            licenseIdentity: { $type: 'string' },
+        }),
+    ])
+
+    return buildControlPanel(products, activeLicenses, statusMessage)
 }
 
 async function saveControlState(guildId, channelId, messageId) {
