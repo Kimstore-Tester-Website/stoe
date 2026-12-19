@@ -1,5 +1,6 @@
 const express = require('express')
 
+const Product = require('../models/product')
 const ScriptAccess = require('../models/script_access')
 const {
     normalizeLicenseIdentity,
@@ -30,15 +31,34 @@ async function verifyLicense(client, productId, rawLicense) {
         }
     }
 
+    const normalizedProductId = productId.trim().toLowerCase()
+
     let product
 
     try {
-        product = await getScriptProduct(productId.trim().toLowerCase())
+        product = await getScriptProduct(normalizedProductId)
     } catch (error) {
         if (error instanceof LicenseError) {
+            let productName = null
+
+            // getScriptProduct throws ROLE_NOT_CONFIGURED after finding the
+            // product. Fetch its name separately so the client can still
+            // identify which product rejected the license.
+            if (error.code === 'ROLE_NOT_CONFIGURED') {
+                const productMetadata = await Product.findOne({
+                    productId: normalizedProductId,
+                    isScript: true,
+                }).select({
+                    name: 1,
+                    _id: 0,
+                }).lean()
+
+                productName = productMetadata?.name || null
+            }
+
             return {
                 valid: false,
-                productName: null,
+                productName,
                 reason: error.code,
             }
         }
