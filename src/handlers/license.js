@@ -4,7 +4,9 @@ const {
     TextInputStyle,
     ActionRowBuilder,
     MessageFlags,
+    AttachmentBuilder,
 } = require('discord.js')
+const path = require('node:path')
 
 const config = require('../config')
 const settings = require('../services/settings')
@@ -92,6 +94,42 @@ async function openBuyerProduct(interaction) {
 
     return interaction.reply({
         ...buildBuyerManagement(product, access, entitlement, activeRequest),
+        flags: MessageFlags.Ephemeral,
+    })
+}
+
+async function sendLicenseGetter(interaction, kind, productId) {
+    const labels = {
+        add: 'register your License Identity',
+        lock: 'change your License Identity',
+        qris: 'change your License Identity',
+    }
+
+    const row = new ActionRowBuilder().addComponents(
+        new ButtonBuilder()
+            .setCustomId(`licenseIdentity_buyer_getter_continue_${kind}_${productId}`)
+            .setLabel('I Have Run the Script')
+            .setStyle(ButtonStyle.Success)
+    )
+
+    return interaction.reply({
+        content: [
+            '**Step 1: Get Your License Identity**',
+            '',
+            '1. Download the attached `license_getter.lua` file.',
+            '2. Run the script using your **Lucifer Executor**.',
+            '3. Open **Lucifer WinConsole** and copy the 64-character SHA-256 License Identity printed by the script.',
+            '4. Click **I Have Run the Script** below and paste the copied identity.',
+            '',
+            `This identity will be used to ${labels[kind]}.`,
+        ].join('\\n'),
+        files: [
+            new AttachmentBuilder(
+                path.join(__dirname, '../../assets/license_getter.lua'),
+                { name: 'license_getter.lua' }
+            ),
+        ],
+        components: [row],
         flags: MessageFlags.Ephemeral,
     })
 }
@@ -330,8 +368,16 @@ async function handleLicenseInteraction(interaction) {
         }
 
         if (interaction.isButton()) {
+            const getterMatch = interaction.customId.match(
+                /^licenseIdentity_buyer_getter_continue_(add|lock|qris)_(.+)$/
+            )
+
+            if (getterMatch) {
+                const [, kind, productId] = getterMatch
+                return openLicenseModal(interaction, kind, productId)
+            }
             if (interaction.customId.startsWith('licenseIdentity_buyer_add_')) {
-                return openLicenseModal(
+                return sendLicenseGetter(
                     interaction,
                     'add',
                     productIdFrom(interaction.customId, 'licenseIdentity_buyer_add_')
@@ -339,7 +385,7 @@ async function handleLicenseInteraction(interaction) {
             }
 
             if (interaction.customId.startsWith('licenseIdentity_buyer_change_lock_')) {
-                return openLicenseModal(
+                return sendLicenseGetter(
                     interaction,
                     'lock',
                     productIdFrom(interaction.customId, 'licenseIdentity_buyer_change_lock_')
@@ -347,7 +393,7 @@ async function handleLicenseInteraction(interaction) {
             }
 
             if (interaction.customId.startsWith('licenseIdentity_buyer_change_qris_')) {
-                return openLicenseModal(
+                return sendLicenseGetter(
                     interaction,
                     'qris',
                     productIdFrom(interaction.customId, 'licenseIdentity_buyer_change_qris_')
