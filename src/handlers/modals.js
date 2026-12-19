@@ -14,7 +14,10 @@ const { isOwner } = require('../services/access')
 const qris = require('../services/qris')
 const { formatIDR, formatPriceWithWL } = require('../services/currency')
 const Product = require('../models/product')
-const { openPaymentMethodSelect } = require('../services/purchase_flow')
+const {
+    openPaymentMethodSelect,
+    getActiveConfirmation,
+} = require('../services/purchase_flow')
 
 function rejectIfRateLimited(interaction, action) {
     if (isOwner(interaction.member)) return false
@@ -572,6 +575,21 @@ async function handleSetGrowIdModal(interaction) {
         })
     }
 
+    const purchaseMatch = interaction.customId.match(
+        /^modal_setgrowid_purchase_(\d{17,20})$/
+    )
+
+    if (purchaseMatch) {
+        const confirmation = getActiveConfirmation(interaction.user.id)
+
+        if (confirmation?.transactionId === purchaseMatch[1]) {
+            return interaction.reply({
+                content: `${config.emoji.success} GrowID has been successfully set to **${result.growId}**. Return to your purchase confirmation and click **Confirm Purchase** again. No payment has been created yet.`,
+                flags: MessageFlags.Ephemeral,
+            })
+        }
+    }
+
     return interaction.reply({
         content: `${config.emoji.success} GrowID has been successfully set to **${result.growId}**.`,
         flags: MessageFlags.Ephemeral
@@ -644,6 +662,10 @@ const MODALS = {
 async function handleModal(interaction) {
     if (interaction.customId.startsWith('modal_buy_')) {
         return handleBuyModal(interaction)
+    }
+
+    if (interaction.customId.startsWith('modal_setgrowid_purchase_')) {
+        return handleSetGrowIdModal(interaction)
     }
 
     const handler = MODALS[interaction.customId]
