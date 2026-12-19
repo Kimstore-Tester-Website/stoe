@@ -116,14 +116,14 @@ async function sendLicenseGetter(interaction, kind, productId) {
 
     return interaction.reply({
         content: [
-            '**Step 1: Get Your License Identity**',
+            `${config.emoji.verify} **Get Your License Identity**`,
             '',
             '1. Download the attached `license_getter.lua` file.',
             '2. Run the script using your **Lucifer Executor**.',
             '3. Open **Lucifer WinConsole** and copy the 64-character SHA-256 License Identity printed by the script.',
             '4. Click **I Have Run the Script** below and paste the copied identity.',
             '',
-            `This identity will be used to ${labels[kind]}.`,
+            `${config.emoji.arrow} This identity will be used to ${labels[kind]}.`,
         ].join('\n'),
         files: [
             new AttachmentBuilder(
