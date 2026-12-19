@@ -12,6 +12,7 @@ const {
 const config = require('../config')
 const settings = require('../services/settings')
 const Product = require('../models/product')
+const User = require('../models/user')
 const { consumeCooldown } = require('../services/cooldown')
 const { isOwner } = require('../services/access')
 const { formatCurrency, formatIDR, idrToWL } = require('../services/currency')
@@ -39,9 +40,11 @@ function throttle(interaction, action = interaction.customId) {
     return false
 }
 
-function openSetGrowIdModal(interaction, user) {
+function openSetGrowIdModal(interaction, user, purchaseTransactionId = null) {
     const modal = new ModalBuilder()
-        .setCustomId('modal_setgrowid')
+        .setCustomId(purchaseTransactionId
+            ? `modal_setgrowid_purchase_${purchaseTransactionId}`
+            : 'modal_setgrowid')
         .setTitle('Set GrowID')
 
     const growIdInput = new TextInputBuilder()
@@ -119,6 +122,29 @@ async function routeBuyButton(interaction) {
             embeds: [],
             components: [],
         })
+    }
+
+    if (confirmation.paymentMethod === 'qris') {
+        try {
+            const user = await User.findOne({
+                discordId: userId,
+            }).select('growId')
+
+            if (!user?.growId) {
+                return openSetGrowIdModal(
+                    interaction,
+                    user || {},
+                    transactionId
+                )
+            }
+        } catch (error) {
+            console.error('[QRIS] Failed to verify buyer GrowID:', error)
+
+            return interaction.reply({
+                content: `${config.emoji.error} We could not verify your GrowID right now. No payment was created. Please try again later.`,
+                flags: MessageFlags.Ephemeral,
+            })
+        }
     }
 
     await interaction.deferUpdate()
