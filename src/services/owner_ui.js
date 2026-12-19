@@ -39,13 +39,14 @@ function buildBackButton(customId, label = 'Back') {
     )
 }
 
-function buildControlPanel(products, statusMessage = '') {
+function buildControlPanel(products, activeLicenses = 0, statusMessage = '') {
     const embed = new EmbedBuilder()
         .setColor(config.colors.info)
         .setDescription([
             statusMessage,
             `${config.emoji.admin} **Owner Control Panel**`,
             '',
+            `${config.emoji.arrow} Active Licenses: **${activeLicenses}**`,
             `${config.emoji.arrow} Total Products: **${products.length}** Products`,
             `${config.emoji.arrow} Choose a section below to manage the store. Be careful, since each section is sensitive.`,
         ].filter(Boolean).join('\n'))
