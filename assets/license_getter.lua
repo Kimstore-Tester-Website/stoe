@@ -1,7 +1,3 @@
-local function trim(value)
-    return tostring(value or ""):match("^%s*(.-)%s*$")
-end
-
 local function sha256(message)
     local function band(a, b) return (a & b) & 0xffffffff end
     local function bxor(a, b, c) return (a ~ b ~ (c or 0)) & 0xffffffff end
@@ -82,13 +78,5 @@ local function sha256(message)
     return table.concat(digest)
 end
 
-if type(getUsername) ~= "function" then return nil end
-
-local ok, username = pcall(getUsername)
-if not ok or type(username) ~= "string" then return nil end
-
-username = trim(username)
-if username == "" then return nil end
-
-local licenseIdentity = sha256("lucifer-license-v1\n" .. username)
+local licenseIdentity = sha256("lucifer-license-v1\n" .. getUsername())
 print(licenseIdentity)
